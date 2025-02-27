@@ -1,0 +1,22 @@
+# 本地规划材料，始终不提交
+/PLAN.md
+/desklet-flow.png
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 本地环境与构建产物
+.env
+.env.*
+*.db
+*.sqlite3
+*.log
