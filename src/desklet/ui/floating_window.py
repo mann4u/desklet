@@ -1,0 +1,301 @@
+"""浮窗：剪贴板预览、问题输入、服务选择、流式显示、停止与重试。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..core.events import AnswerDelta, CoreEvent, RequestFinished, RequestStarted
+from ..core.models import (
+    RETRYABLE_KINDS,
+    Conversation,
+    FailureKind,
+    MessageStatus,
+    RequestStatus,
+    ServiceConfig,
+)
+from .controller import AppController
+
+_STATUS_TEXT = {
+    MessageStatus.GENERATING: "生成中…",
+    MessageStatus.COMPLETED: "已完成",
+    MessageStatus.TRUNCATED: "已截断：回答不完整",
+    MessageStatus.STOPPED: "已停止",
+    MessageStatus.INTERRUPTED: "已中断",
+    MessageStatus.FAILED: "请求失败",
+}
+
+
+@dataclass
+class _Block:
+    role: str
+    text: str
+    status: MessageStatus
+    message_id: str
+    request_id: str | None = None
+    detail: str | None = None
+    failure_kind: FailureKind | None = None
+
+
+@dataclass
+class _ViewState:
+    conversation_id: str | None = None
+    service_id: str | None = None
+    blocks: list[_Block] = field(default_factory=list)
+    active_request_id: str | None = None
+    active_answer_message_id: str | None = None
+
+
+class FloatingWindow(QWidget):
+    """单窗口浮窗。所有显示更新都来自核心事件，界面只渲染匹配的请求。"""
+
+    def __init__(
+        self,
+        controller: AppController,
+        services: dict[str, ServiceConfig],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._controller = controller
+        self._services = services
+        self._state = _ViewState()
+        self.setWindowTitle("Desklet")
+        self.resize(520, 620)
+
+        self._build_ui()
+        self._connect()
+
+    # ---------------------------------------------------------------- 构建
+
+    def _build_ui(self) -> None:
+        layout = QVBoxLayout(self)
+
+        self._service_combo = QComboBox(self)
+        for service in self._services.values():
+            self._service_combo.addItem(service.name, service.id)
+        layout.addWidget(self._service_combo)
+
+        layout.addWidget(QLabel("剪贴板预览（可移除）", self))
+        self._context_edit = QPlainTextEdit(self)
+        self._context_edit.setPlaceholderText("来自剪贴板的文本，可编辑或清空")
+        self._context_edit.setMaximumHeight(110)
+        layout.addWidget(self._context_edit)
+
+        layout.addWidget(QLabel("问题", self))
+        self._question_edit = QPlainTextEdit(self)
+        self._question_edit.setPlaceholderText("输入问题，Ctrl+Enter 发送")
+        self._question_edit.setMaximumHeight(90)
+        layout.addWidget(self._question_edit)
+
+        self._transcript = QPlainTextEdit(self)
+        self._transcript.setReadOnly(True)
+        layout.addWidget(self._transcript, 1)
+
+        self._status_label = QLabel("就绪", self)
+        layout.addWidget(self._status_label)
+
+        buttons = QHBoxLayout()
+        self._send_button = QPushButton("发送", self)
+        self._stop_button = QPushButton("停止", self)
+        self._retry_button = QPushButton("重试", self)
+        self._new_button = QPushButton("新对话", self)
+        for button in (
+            self._send_button,
+            self._stop_button,
+            self._retry_button,
+            self._new_button,
+        ):
+            buttons.addWidget(button)
+        layout.addLayout(buttons)
+
+    def _connect(self) -> None:
+        self._controller.core_event.connect(self._on_core_event)
+        self._controller.conversation_opened.connect(self._on_conversation_opened)
+        self._controller.action_failed.connect(self._on_action_failed)
+        self._send_button.clicked.connect(self._on_send_clicked)
+        self._stop_button.clicked.connect(self._controller.stop)
+        self._retry_button.clicked.connect(self._on_retry_clicked)
+        self._new_button.clicked.connect(self._controller.new_draft)
+        QShortcut(QKeySequence("Ctrl+Return"), self, self._on_send_clicked)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.hide)
+        self._refresh_controls()
+
+    # ---------------------------------------------------------------- 动作
+
+    def _on_send_clicked(self) -> None:
+        if self._state.active_request_id is not None or self._state.conversation_id is None:
+            return
+        question = self._question_edit.toPlainText()
+        context = self._context_edit.toPlainText()
+        service_id = self._service_combo.currentData()
+        self._controller.send(
+            self._state.conversation_id,
+            question,
+            context=context,
+            service_id=service_id,
+        )
+
+    def _on_retry_clicked(self) -> None:
+        if self._state.conversation_id is None or self._state.active_request_id is not None:
+            return
+        for block in reversed(self._state.blocks):
+            if block.role == "assistant" and _is_retryable(block):
+                self._controller.retry(self._state.conversation_id, block.message_id)
+                return
+
+    def _on_conversation_opened(self, conversation: Conversation) -> None:
+        self._state = _ViewState(
+            conversation_id=conversation.id,
+            service_id=conversation.service_id,
+            blocks=[
+                _Block(
+                    role=message.role.value,
+                    text=message.text,
+                    status=message.status,
+                    message_id=message.id,
+                    request_id=message.request_id,
+                    detail=message.error_detail,
+                    failure_kind=message.failure_kind,
+                )
+                for message in conversation.messages
+            ],
+        )
+        if conversation.service_id is not None:
+            index = self._service_combo.findData(conversation.service_id)
+            if index >= 0:
+                self._service_combo.setCurrentIndex(index)
+        self._question_edit.setPlainText(conversation.draft_text)
+        context = conversation.draft_context
+        if not conversation.messages and not context:
+            # 新建草稿：按需读取剪贴板文本作为可移除的预览。
+            clipboard = QApplication.clipboard()
+            context = clipboard.text() if clipboard is not None else ""
+        self._context_edit.setPlainText(context)
+        self._render()
+
+    def _on_action_failed(self, action: str, message: str) -> None:
+        self._status_label.setText(f"操作未完成（{action}）：{message}")
+        self._refresh_controls()
+
+    def _on_core_event(self, event: CoreEvent) -> None:
+        if isinstance(event, RequestStarted):
+            self._handle_started(event)
+        elif isinstance(event, AnswerDelta):
+            self._handle_delta(event)
+        elif isinstance(event, RequestFinished):
+            self._handle_finished(event)
+        self._render()
+
+    def _handle_started(self, event: RequestStarted) -> None:
+        if event.conversation_id != self._state.conversation_id:
+            return
+        self._state.active_request_id = event.request_id
+        self._state.active_answer_message_id = event.answer_message_id
+        self._state.blocks.append(
+            _Block(role="user", text=event.question, status=MessageStatus.COMPLETED,
+                   message_id="")
+        )
+        self._state.blocks.append(
+            _Block(
+                role="assistant",
+                text="",
+                status=MessageStatus.GENERATING,
+                message_id=event.answer_message_id,
+                request_id=event.request_id,
+            )
+        )
+        self._question_edit.setPlainText("")
+        self._context_edit.setPlainText("")
+
+    def _handle_delta(self, event: AnswerDelta) -> None:
+        if event.request_id != self._state.active_request_id:
+            return
+        if event.conversation_id != self._state.conversation_id:
+            return
+        block = self._find_block(message_id=self._state.active_answer_message_id)
+        if block is None or block.status is not MessageStatus.GENERATING:
+            return
+        block.text += event.text
+
+    def _handle_finished(self, event: RequestFinished) -> None:
+        if event.request_id != self._state.active_request_id:
+            return
+        block = self._find_block(message_id=self._state.active_answer_message_id)
+        if block is not None:
+            block.status = MessageStatus(event.status.value)
+            block.detail = event.detail
+            block.failure_kind = event.failure_kind
+        self._state.active_request_id = None
+        self._state.active_answer_message_id = None
+        self._status_label.setText(_status_line(event))
+
+    def _find_block(self, *, message_id: str | None) -> _Block | None:
+        if message_id is None:
+            return None
+        for block in self._state.blocks:
+            if block.message_id == message_id:
+                return block
+        return None
+
+    # ---------------------------------------------------------------- 渲染
+
+    def _render(self) -> None:
+        lines: list[str] = []
+        for block in self._state.blocks:
+            speaker = "你" if block.role == "user" else "助手"
+            suffix = ""
+            if block.role == "assistant" and block.status is not MessageStatus.COMPLETED:
+                suffix = f"（{_STATUS_TEXT.get(block.status, block.status.value)}）"
+            lines.append(f"{speaker}：{block.text}{suffix}")
+            if block.detail and block.role == "assistant":
+                lines.append(f"  ↳ {block.detail}")
+        self._transcript.setPlainText("\n\n".join(lines))
+        self._refresh_controls()
+
+    def _refresh_controls(self) -> None:
+        busy = self._state.active_request_id is not None
+        self._send_button.setEnabled(not busy and self._state.conversation_id is not None)
+        self._stop_button.setEnabled(busy)
+        retryable = any(
+            block.role == "assistant" and _is_retryable(block)
+            for block in self._state.blocks
+        )
+        self._retry_button.setEnabled(not busy and retryable)
+
+
+def _is_retryable(block: _Block) -> bool:
+    if block.role != "assistant":
+        return False
+    if block.status in (
+        MessageStatus.TRUNCATED,
+        MessageStatus.STOPPED,
+        MessageStatus.INTERRUPTED,
+    ):
+        return True
+    if block.status is MessageStatus.FAILED:
+        return block.failure_kind in RETRYABLE_KINDS
+    return False
+
+
+def _status_line(event: RequestFinished) -> str:
+    if event.status is RequestStatus.COMPLETED:
+        return "已完成"
+    if event.status is RequestStatus.TRUNCATED:
+        return "已截断：回答不完整"
+    if event.status is RequestStatus.STOPPED:
+        return "已停止，保留已收到的文字"
+    if event.status is RequestStatus.INTERRUPTED:
+        return event.detail or "已中断，可手动重试"
+    return event.detail or "请求失败"
