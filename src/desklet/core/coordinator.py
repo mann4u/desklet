@@ -1,4 +1,4 @@
-"""对话协调器：唯一活动请求、事件归属与终态幂等。"""
+"""对话协调器：唯一活动请求、事件归属、终态幂等与本地持久化。"""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from .models import (
     Role,
     ServiceConfig,
 )
+from .storage import Repository
 
 #: 连接类失败：保留已收文字并标记「已中断」，允许手动重试。
 INTERRUPTED_KINDS = frozenset({FailureKind.CONNECTION, FailureKind.TIMEOUT})
@@ -52,6 +53,14 @@ class NoRetryableMessageError(CoordinatorError):
     """目标消息不存在或不允许重试。"""
 
 
+class ConversationBusyError(CoordinatorError):
+    """目标对话正在生成，需先停止或取消删除。"""
+
+
+class StorageWriteError(CoordinatorError):
+    """本地写入失败；草稿与已收文字保留，明确提示未保存。"""
+
+
 @dataclass
 class _ActiveRequest:
     request_id: str
@@ -62,6 +71,7 @@ class _ActiveRequest:
     context: str
     task: asyncio.Task[None] | None = None
     finished: bool = False
+    unsaved_text: str = ""
 
 
 @dataclass
@@ -80,12 +90,45 @@ class Coordinator:
     default_service_id: str | None = None
     clock: Callable[[], float] = field(default=time.time)
     id_factory: Callable[[], str] = field(default=lambda: uuid.uuid4().hex)
+    storage: Repository | None = None
+    #: 单段流式响应的空闲超时（秒）；None 表示不启用。
+    idle_timeout: float | None = None
+    #: 流式过程中批量落盘的字符阈值；达到后提交一次短事务。
+    flush_chars: int = 200
 
     conversations: dict[str, Conversation] = field(default_factory=dict)
     visible_id: str | None = None
     last_sent_conversation_id: str | None = None
     _active: _ActiveRequest | None = None
     _finished_requests: set[str] = field(default_factory=set)
+    _save_error: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.storage is not None:
+            self._load_from_storage()
+
+    # ---------------------------------------------------------------- 恢复
+
+    def _load_from_storage(self) -> None:
+        storage = self.storage
+        if storage is None:
+            return
+        for conversation in storage.list_conversations():
+            recovered = False
+            for message in conversation.messages:
+                if message.status is MessageStatus.GENERATING:
+                    # 程序异常退出：保留已存文字，标记已中断，允许手动重试。
+                    message.status = MessageStatus.INTERRUPTED
+                    message.failure_kind = FailureKind.CONNECTION
+                    message.error_detail = "程序异常退出，回答可能不完整"
+                    recovered = True
+            self.conversations[conversation.id] = conversation
+            if recovered:
+                with suppress(Exception):
+                    storage.save_conversation(conversation)
+        last = storage.last_sent_conversation()
+        if last is not None:
+            self.last_sent_conversation_id = last.id
 
     # ---------------------------------------------------------------- 查询
 
@@ -100,6 +143,11 @@ class Coordinator:
         return self.active_request_id is not None
 
     @property
+    def save_error(self) -> str | None:
+        """最近一次本地写入失败的信息；成功后清空。"""
+        return self._save_error
+
+    @property
     def visible(self) -> Conversation | None:
         if self.visible_id is None:
             return None
@@ -112,6 +160,14 @@ class Coordinator:
         if service_id is None:
             return None
         return self.services.get(service_id)
+
+    def history(self) -> list[Conversation]:
+        """按最后发送时间倒序返回仍存在的对话。"""
+        return sorted(
+            self.conversations.values(),
+            key=lambda item: (item.last_sent_at or 0.0, item.created_at),
+            reverse=True,
+        )
 
     # ---------------------------------------------------------------- 窗口
 
@@ -136,8 +192,12 @@ class Coordinator:
 
     def restore_recent(self) -> Conversation:
         """恢复最近一次实际发送的对话；没有历史时新建草稿。"""
-        if self.last_sent_conversation_id in self.conversations:
-            return self.open_conversation(self.last_sent_conversation_id)  # type: ignore[arg-type]
+        candidate = self.last_sent_conversation_id
+        if candidate is None and self.storage is not None:
+            last = self.storage.last_sent_conversation()
+            candidate = last.id if last is not None else None
+        if candidate is not None and candidate in self.conversations:
+            return self.open_conversation(candidate)
         return self.open_new_draft()
 
     def set_visible(self, conversation_id: str) -> None:
@@ -149,6 +209,9 @@ class Coordinator:
     def set_default_service(self, service_id: str | None) -> None:
         """默认服务只影响新建对话，不改变已绑定对话。"""
         self.default_service_id = service_id
+        if self.storage is not None:
+            with suppress(Exception):
+                self.storage.set_setting("default_service_id", service_id)
 
     def set_service_for_draft(self, conversation_id: str, service_id: str) -> None:
         conversation = self.conversations[conversation_id]
@@ -211,6 +274,7 @@ class Coordinator:
             question=question,
             context=context,
         )
+        previous_messages = list(conversation.messages)
         if _retry_of is None:
             conversation.messages.extend([user_message, answer_message])
         else:
@@ -219,7 +283,20 @@ class Coordinator:
         conversation.service_id = config.id
         conversation.bound = True
         conversation.last_sent_at = now
+        draft_text = conversation.draft_text
         conversation.draft_text = ""
+
+        if not self._persist(conversation, restore=previous_messages, draft=draft_text):
+            # 写入失败：保留草稿，不发起请求。
+            raise StorageWriteError(self._save_error or "写入本地历史失败")
+        self._record_attempt(
+            request_id=request_id,
+            conversation_id=conversation.id,
+            answer_message_id=answer_message.id,
+            model=config.model,
+            status=MessageStatus.GENERATING.value,
+            created_at=now,
+        )
         self.last_sent_conversation_id = conversation.id
 
         active = _ActiveRequest(
@@ -269,7 +346,6 @@ class Coordinator:
     ) -> list[dict[str, str]]:
         """重试只带原问题与原服务，不拼接旧的半段回答，也不重复追加问题。"""
         messages: list[dict[str, str]] = []
-        # 重试时，原问题由尾部重新追加；跳过它对应的旧用户消息。
         target_index = conversation.messages.index(target)
         paired_user_index: int | None = None
         for index in range(target_index - 1, -1, -1):
@@ -306,11 +382,25 @@ class Coordinator:
         failure_kind: FailureKind | None = None
         detail: str | None = None
         try:
-            async for event in self.provider.stream_chat(
+            stream = self.provider.stream_chat(
                 service=active.service,
                 api_key=api_key,
                 messages=prompt,
-            ):
+            )
+            while True:
+                try:
+                    if self.idle_timeout is None:
+                        event = await stream.__anext__()
+                    else:
+                        event = await asyncio.wait_for(
+                            stream.__anext__(), timeout=self.idle_timeout
+                        )
+                except StopAsyncIteration:
+                    break
+                except TimeoutError:
+                    raise ProviderError(
+                        FailureKind.TIMEOUT, "等待响应超时：可手动重试"
+                    ) from None
                 if isinstance(event, TextDelta):
                     self._handle_delta(active.request_id, event.text)
                 elif isinstance(event, StreamEnd):
@@ -366,6 +456,11 @@ class Coordinator:
         if not text:
             return True
         message.text += text
+        active.unsaved_text += text
+        if len(active.unsaved_text) >= self.flush_chars:
+            # 批量提交，避免每段文本都提交事务；也不在等待模型时持有事务。
+            active.unsaved_text = ""
+            self._persist(conversation)
         self.emit(
             AnswerDelta(
                 conversation_id=active.conversation_id,
@@ -392,6 +487,7 @@ class Coordinator:
         self._finished_requests.add(request_id)
         if self._active is active:
             self._active = None
+        saved = True
         conversation = self.conversations.get(active.conversation_id)
         if conversation is not None:
             message = conversation.message(active.answer_message_id)
@@ -400,6 +496,16 @@ class Coordinator:
                 message.finish_reason = finish_reason
                 message.failure_kind = failure_kind
                 message.error_detail = detail
+            saved = self._persist(conversation)
+        self._record_attempt(
+            request_id=request_id,
+            conversation_id=active.conversation_id,
+            answer_message_id=active.answer_message_id,
+            model=active.service.model,
+            status=status.value,
+            finish_reason=finish_reason,
+            created_at=self.clock(),
+        )
         self.emit(
             RequestFinished(
                 conversation_id=active.conversation_id,
@@ -408,9 +514,39 @@ class Coordinator:
                 finish_reason=finish_reason,
                 failure_kind=failure_kind,
                 detail=detail,
+                save_failed=not saved,
             )
         )
         return True
+
+    # ---------------------------------------------------------------- 持久化
+
+    def _persist(
+        self,
+        conversation: Conversation,
+        *,
+        restore: list[Message] | None = None,
+        draft: str | None = None,
+    ) -> bool:
+        if self.storage is None:
+            return True
+        try:
+            self.storage.save_conversation(conversation)
+        except Exception as exc:  # noqa: BLE001 - 存储实现可抛出多种错误
+            if restore is not None:
+                conversation.messages[:] = restore
+            if draft is not None:
+                conversation.draft_text = draft
+            self._save_error = f"保存失败：{exc}"
+            return False
+        self._save_error = None
+        return True
+
+    def _record_attempt(self, **kwargs: object) -> None:
+        if self.storage is None:
+            return
+        with suppress(Exception):
+            self.storage.record_attempt(**kwargs)  # type: ignore[arg-type]
 
     # ---------------------------------------------------------------- 停止
 
@@ -423,6 +559,45 @@ class Coordinator:
         with suppress(asyncio.CancelledError, Exception):
             await active.task
         return True
+
+    # ---------------------------------------------------------------- 删除
+
+    async def delete_conversation(self, conversation_id: str) -> bool:
+        """整段删除对话、消息与生成尝试；服务配置与密钥保留。
+
+        若该对话正在生成，拒绝删除（界面先询问取消或停止后删除）。
+        """
+        if conversation_id not in self.conversations:
+            return False
+        active = self._active
+        if (
+            active is not None
+            and not active.finished
+            and active.conversation_id == conversation_id
+        ):
+            raise ConversationBusyError("该对话正在生成，请先停止或取消删除")
+        if self.storage is not None:
+            try:
+                self.storage.delete_conversation(conversation_id)
+            except Exception as exc:
+                self._save_error = f"删除失败：{exc}"
+                raise StorageWriteError(self._save_error) from exc
+        self.conversations.pop(conversation_id, None)
+        if self.visible_id == conversation_id:
+            self.visible_id = None
+        if self.last_sent_conversation_id == conversation_id:
+            # 刷新恢复入口：按最后发送时间查找仍存在的对话。
+            remaining = self._most_recent_sent()
+            self.last_sent_conversation_id = remaining.id if remaining else None
+        return True
+
+    def _most_recent_sent(self) -> Conversation | None:
+        candidates = [
+            item for item in self.conversations.values() if item.last_sent_at is not None
+        ]
+        if not candidates:
+            return None
+        return max(candidates, key=lambda item: item.last_sent_at or 0.0)
 
     # ---------------------------------------------------------------- 重试
 

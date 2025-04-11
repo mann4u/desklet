@@ -13,8 +13,8 @@ from .core.coordinator import Coordinator, CoordinatorError
 from .core.credentials import CredentialStore
 from .core.events import CoreEvent
 from .core.models import ServiceConfig
+from .core.storage import Repository
 from .providers.base import Provider
-
 
 T = TypeVar("T")
 
@@ -39,6 +39,8 @@ class BackendWorker:
     services: Mapping[str, ServiceConfig]
     on_event: Callable[[CoreEvent], None]
     default_service_id: str | None = None
+    storage: Repository | None = None
+    idle_timeout: float | None = None
     coordinator: Coordinator = field(init=False)
     _loop: asyncio.AbstractEventLoop | None = field(default=None, init=False)
     _thread: threading.Thread | None = field(default=None, init=False)
@@ -53,6 +55,8 @@ class BackendWorker:
             services=self.services,
             emit=self._emit_from_loop,
             default_service_id=self.default_service_id,
+            storage=self.storage,
+            idle_timeout=self.idle_timeout,
         )
 
     def _emit_from_loop(self, event: CoreEvent) -> None:
