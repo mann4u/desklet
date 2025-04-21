@@ -49,6 +49,25 @@ class AppController(QObject):
             error=lambda exc: self._fail("restore_recent", exc),
         )
 
+    def open_conversation(self, conversation_id: str) -> None:
+        async def action() -> Any:
+            return self._worker.coordinator.open_conversation(conversation_id)
+
+        self._worker.submit(
+            action(),
+            done=self.conversation_opened.emit,
+            error=lambda exc: self._fail("open_conversation", exc),
+        )
+
+    def delete_conversation(self, conversation_id: str) -> None:
+        async def action() -> bool:
+            return await self._worker.coordinator.delete_conversation(conversation_id)
+
+        self._worker.submit(
+            action(),
+            error=lambda exc: self._fail("delete_conversation", exc),
+        )
+
     def send(
         self,
         conversation_id: str,

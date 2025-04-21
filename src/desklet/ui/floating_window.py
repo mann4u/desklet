@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -61,6 +61,9 @@ class _ViewState:
 class FloatingWindow(QWidget):
     """单窗口浮窗。所有显示更新都来自核心事件，界面只渲染匹配的请求。"""
 
+    history_requested = Signal()
+    settings_requested = Signal()
+
     def __init__(
         self,
         controller: AppController,
@@ -106,16 +109,32 @@ class FloatingWindow(QWidget):
         self._status_label = QLabel("就绪", self)
         layout.addWidget(self._status_label)
 
+        self._hotkey_label = QLabel("", self)
+        self._hotkey_label.setWordWrap(True)
+        layout.addWidget(self._hotkey_label)
+
+        self._save_warning_label = QLabel("", self)
+        self._save_warning_label.setWordWrap(True)
+        self._save_warning_label.setVisible(False)
+        layout.addWidget(self._save_warning_label)
+
         buttons = QHBoxLayout()
         self._send_button = QPushButton("发送", self)
         self._stop_button = QPushButton("停止", self)
         self._retry_button = QPushButton("重试", self)
         self._new_button = QPushButton("新对话", self)
+        self._history_button = QPushButton("历史", self)
+        self._settings_button = QPushButton("设置", self)
+        self._copy_button = QPushButton("复制全部", self)
+        self._copy_button.setVisible(False)
         for button in (
             self._send_button,
             self._stop_button,
             self._retry_button,
             self._new_button,
+            self._history_button,
+            self._settings_button,
+            self._copy_button,
         ):
             buttons.addWidget(button)
         layout.addLayout(buttons)
@@ -128,9 +147,42 @@ class FloatingWindow(QWidget):
         self._stop_button.clicked.connect(self._controller.stop)
         self._retry_button.clicked.connect(self._on_retry_clicked)
         self._new_button.clicked.connect(self._controller.new_draft)
+        self._history_button.clicked.connect(self.history_requested.emit)
+        self._settings_button.clicked.connect(self.settings_requested.emit)
+        self._copy_button.clicked.connect(self._on_copy_clicked)
         QShortcut(QKeySequence("Ctrl+Return"), self, self._on_send_clicked)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.hide)
         self._refresh_controls()
+
+    def set_hotkey_warning(self, message: str | None) -> None:
+        """冲突或未注册时在窗口内显示提示，托盘入口仍然可用。"""
+        self._hotkey_label.setText(message or "")
+        self._hotkey_label.setVisible(bool(message))
+
+    def refresh_clipboard_preview(self) -> None:
+        """新建草稿时按需读取剪贴板文本，作为可移除预览。"""
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            self._context_edit.setPlainText(clipboard.text())
+
+    def reset_draft_inputs(self) -> None:
+        self._question_edit.setPlainText("")
+        self._context_edit.setPlainText("")
+
+    def set_service_locked(self, locked: bool) -> None:
+        """已绑定服务的对话不允许在界面上改服务。"""
+        self._service_combo.setEnabled(not locked)
+
+    def set_save_warning(self, message: str | None) -> None:
+        """保存失败时明确提示未保存，并提供复制入口。"""
+        self._save_warning_label.setText(message or "")
+        self._save_warning_label.setVisible(bool(message))
+        self._copy_button.setVisible(bool(message))
+
+    def _on_copy_clicked(self) -> None:
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self._transcript.toPlainText())
 
     # ---------------------------------------------------------------- 动作
 
@@ -177,6 +229,7 @@ class FloatingWindow(QWidget):
             if index >= 0:
                 self._service_combo.setCurrentIndex(index)
         self._question_edit.setPlainText(conversation.draft_text)
+        self.set_service_locked(conversation.bound)
         context = conversation.draft_context
         if not conversation.messages and not context:
             # 新建草稿：按需读取剪贴板文本作为可移除的预览。
@@ -240,6 +293,12 @@ class FloatingWindow(QWidget):
         self._state.active_request_id = None
         self._state.active_answer_message_id = None
         self._status_label.setText(_status_line(event))
+        self.set_service_locked(True)
+        if event.save_failed:
+            # 保存失败：明确显示未保存，并提供复制入口。
+            self.set_save_warning("回答未能保存到本地历史，请复制后保留。")
+        else:
+            self.set_save_warning(None)
 
     def _find_block(self, *, message_id: str | None) -> _Block | None:
         if message_id is None:
