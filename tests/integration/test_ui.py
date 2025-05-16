@@ -65,7 +65,7 @@ def _build(qapp: QApplication, turns: list[ScriptedTurn], secrets=None):
 
 
 def test_streaming_answer_visible_before_completion(qapp: QApplication) -> None:
-    worker, controller, window, provider = _build(
+    worker, controller, window, _provider = _build(
         qapp,
         [
             ScriptedTurn(
@@ -101,7 +101,7 @@ def test_streaming_answer_visible_before_completion(qapp: QApplication) -> None:
 
 
 def test_stop_while_waiting_for_first_chunk(qapp: QApplication) -> None:
-    worker, controller, window, provider = _build(
+    worker, controller, window, _provider = _build(
         qapp,
         [ScriptedTurn(chunks=[ScriptedChunk(text="迟到", delay=5.0, finish_reason="stop")])],
     )
