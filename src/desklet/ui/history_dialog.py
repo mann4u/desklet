@@ -82,7 +82,10 @@ class HistoryDialog(QWidget):
                 f"「{title}」正在生成。请选择：取消删除，或停止生成后删除。",
                 QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Ok,
             )
-            if answer != QMessageBox.StandardButton.Ok:
+            if answer not in (
+                QMessageBox.StandardButton.Ok,
+                QMessageBox.StandardButton.Yes,
+            ):
                 return
         confirm = QMessageBox.question(
             self,
