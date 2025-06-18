@@ -61,7 +61,7 @@ class OpenAICompatProvider:
             raise
         except ProviderError:
             raise
-        except Exception as exc:  # noqa: BLE001 - 统一归类
+        except Exception as exc:
             raise classify_openai_error(exc) from exc
         finally:
             if stream is not None:
