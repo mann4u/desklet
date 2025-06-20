@@ -150,6 +150,8 @@ class FloatingWindow(QWidget):
         self._history_button.clicked.connect(self.history_requested.emit)
         self._settings_button.clicked.connect(self.settings_requested.emit)
         self._copy_button.clicked.connect(self._on_copy_clicked)
+        self._question_edit.textChanged.connect(self._on_draft_changed)
+        self._context_edit.textChanged.connect(self._on_draft_changed)
         QShortcut(QKeySequence("Ctrl+Return"), self, self._on_send_clicked)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.hide)
         self._refresh_controls()
@@ -178,6 +180,15 @@ class FloatingWindow(QWidget):
         self._save_warning_label.setText(message or "")
         self._save_warning_label.setVisible(bool(message))
         self._copy_button.setVisible(bool(message))
+
+    def _on_draft_changed(self) -> None:
+        if self._state.conversation_id is None:
+            return
+        self._controller.set_draft(
+            self._state.conversation_id,
+            text=self._question_edit.toPlainText(),
+            context=self._context_edit.toPlainText(),
+        )
 
     def _on_copy_clicked(self) -> None:
         clipboard = QApplication.clipboard()

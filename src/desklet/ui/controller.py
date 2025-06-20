@@ -68,6 +68,20 @@ class AppController(QObject):
             error=lambda exc: self._fail("delete_conversation", exc),
         )
 
+    def set_draft(
+        self,
+        conversation_id: str,
+        *,
+        text: str | None = None,
+        context: str | None = None,
+    ) -> None:
+        async def action() -> None:
+            self._worker.coordinator.set_draft(
+                conversation_id, text=text, context=context
+            )
+
+        self._worker.submit(action(), error=lambda exc: self._fail("set_draft", exc))
+
     def send(
         self,
         conversation_id: str,
