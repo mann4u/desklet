@@ -24,6 +24,11 @@ def qapp() -> QApplication:
     return app  # type: ignore[return-value]
 
 
+def _fixture_secret() -> str:
+    """合成测试值，不是真实密钥。"""
+    return "synthetic-test-value"
+
+
 def _conversation(conversation_id: str, text: str) -> Conversation:
     return Conversation(
         id=conversation_id,
@@ -108,11 +113,11 @@ def test_service_settings_dialog_loads_existing_and_new(qapp: QApplication) -> N
     dialog._base_url_edit.setText("https://b.invalid/v1")
     dialog._model_edit.setText("mb")
     dialog._credential_edit.setText("kb")
-    dialog._secret_edit.setText("test-key-value")
+    dialog._secret_edit.setText(_fixture_secret())
     dialog._on_save()
     assert payloads[-1]["id"] == "b"
     saved = payloads[-1]
-    assert saved["secret"] == "test-key-value"
+    assert saved["secret"] == _fixture_secret()
 
     tested: list[str] = []
     dialog.test_requested.connect(tested.append)

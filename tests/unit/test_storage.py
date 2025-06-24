@@ -410,3 +410,38 @@ def test_sqlite_unwritable_reports_error(tmp_path) -> None:
             conn.execute("INSERT INTO settings(key, value) VALUES('x','y')")
     finally:
         db.close()
+
+
+async def test_draft_is_protected_while_another_conversation_generates() -> None:
+    from desklet.core.storage import InMemoryRepository
+
+    repo = InMemoryRepository()
+    coordinator = Coordinator(
+        provider=ScriptedProvider(
+            turns=[
+                ScriptedTurn(
+                    chunks=[
+                        ScriptedChunk(text="A1", delay=0.02),
+                        ScriptedChunk(text="A2", delay=0.02, finish_reason="stop"),
+                    ]
+                )
+            ]
+        ),
+        credentials=InMemoryCredentialStore({"ka": "key-a", "kb": "key-b"}),
+        services=_services(),
+        emit=lambda _e: None,
+        default_service_id="a",
+        storage=repo,
+    )
+    conversation_a = coordinator.open_new_draft()
+    await coordinator.send(conversation_a.id, "问题 A")
+    conversation_b = coordinator.open_new_draft()
+    coordinator.set_draft(conversation_b.id, text="B 草稿", context="B 剪贴板")
+    await _drain(coordinator)
+
+    assert conversation_b.draft_text == "B 草稿"
+    assert conversation_b.draft_context == "B 剪贴板"
+    assert conversation_b.messages == []
+    answer_a = conversation_a.last_assistant_message()
+    assert answer_a is not None
+    assert answer_a.text == "A1A2"
