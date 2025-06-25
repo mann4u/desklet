@@ -30,6 +30,7 @@ class Repository(Protocol):
         status: str,
         finish_reason: str | None = None,
         created_at: float = 0.0,
+        question_message_id: str | None = None,
     ) -> None: ...
 
 
@@ -106,8 +107,10 @@ class InMemoryRepository:
         status: str,
         finish_reason: str | None = None,
         created_at: float = 0.0,
+        question_message_id: str | None = None,
     ) -> None:
         self.attempts[request_id] = {
+            "question_message_id": question_message_id,
             "conversation_id": conversation_id,
             "answer_message_id": answer_message_id,
             "model": model,

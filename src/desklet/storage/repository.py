@@ -195,6 +195,7 @@ class SqliteStorage:
         status: str,
         finish_reason: str | None = None,
         created_at: float = 0.0,
+        question_message_id: str | None = None,
     ) -> None:
         with self._db.transaction() as conn:
             conn.execute(
@@ -206,7 +207,7 @@ class SqliteStorage:
                 (
                     request_id,
                     conversation_id,
-                    None,
+                    question_message_id,
                     answer_message_id,
                     model,
                     finish_reason,

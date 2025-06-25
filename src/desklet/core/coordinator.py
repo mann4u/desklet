@@ -303,6 +303,7 @@ class Coordinator:
             request_id=request_id,
             conversation_id=conversation.id,
             answer_message_id=answer_message.id,
+            question_message_id=user_message.id if _retry_of is None else None,
             model=config.model,
             status=MessageStatus.GENERATING.value,
             created_at=now,
