@@ -115,9 +115,12 @@ async def test_sqlite_conversation_round_trip(tmp_path) -> None:
         assert reloaded.service_id == "a"
         assert [m.text for m in reloaded.messages] == ["问题", "答案"]
         assert reloaded.messages[1].status is MessageStatus.COMPLETED
-        assert request_id in storage.database.connection.execute(
-            "SELECT request_id FROM attempts"
-        ).fetchall()[0]["request_id"]
+        attempt = storage.database.connection.execute(
+            "SELECT request_id, question_message_id, answer_message_id FROM attempts"
+        ).fetchone()
+        assert attempt["request_id"] == request_id
+        assert attempt["question_message_id"] == reloaded.messages[0].id
+        assert attempt["answer_message_id"] == reloaded.messages[1].id
     finally:
         storage.close()
 
