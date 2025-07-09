@@ -171,6 +171,19 @@ class FloatingWindow(QWidget):
         self._question_edit.setPlainText("")
         self._context_edit.setPlainText("")
 
+    def set_services(self, services: dict[str, ServiceConfig]) -> None:
+        """服务配置变更后刷新下拉框，保留当前选择。"""
+        self._services = dict(services)
+        current = self._service_combo.currentData()
+        self._service_combo.blockSignals(True)
+        self._service_combo.clear()
+        for service in self._services.values():
+            self._service_combo.addItem(service.name, service.id)
+        index = self._service_combo.findData(current)
+        if index >= 0:
+            self._service_combo.setCurrentIndex(index)
+        self._service_combo.blockSignals(False)
+
     def set_service_locked(self, locked: bool) -> None:
         """已绑定服务的对话不允许在界面上改服务。"""
         self._service_combo.setEnabled(not locked)

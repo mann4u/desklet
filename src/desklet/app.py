@@ -205,6 +205,8 @@ class DeskletApp:
             return
         self._services.clear()
         self._services.update(self._registry.list_services())
+        self._worker.coordinator.services = self._services
+        self._window.set_services(self._services)
         self._tray.notify("Desklet", f"已保存服务：{updated.name}")
 
     def _test_service(self, service_id: str) -> None:
