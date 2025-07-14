@@ -125,3 +125,48 @@ def test_service_settings_dialog_loads_existing_and_new(qapp: QApplication) -> N
     dialog._on_test()
     assert tested == ["a"]
     dialog.close()
+
+
+def test_set_services_refreshes_combo_preserving_selection(qapp: QApplication) -> None:
+    from desklet.backend import BackendWorker
+    from desklet.core.credentials import InMemoryCredentialStore
+    from desklet.providers.mock import ScriptedProvider
+    from desklet.ui.controller import AppController
+    from desklet.ui.floating_window import FloatingWindow
+
+    services = {
+        "a": ServiceConfig(
+            id="a",
+            name="A",
+            base_url="https://a.invalid/v1",
+            model="ma",
+            credential_index="ka",
+        )
+    }
+    worker = BackendWorker(
+        provider=ScriptedProvider(),
+        credentials=InMemoryCredentialStore({"ka": "k"}),
+        services=services,
+        on_event=lambda _e: None,
+        default_service_id="a",
+    )
+    worker.start()
+    window = FloatingWindow(AppController(worker), services)
+    try:
+        window.set_services(
+            {
+                **services,
+                "b": ServiceConfig(
+                    id="b",
+                    name="B",
+                    base_url="https://b.invalid/v1",
+                    model="mb",
+                    credential_index="kb",
+                ),
+            }
+        )
+        assert window._service_combo.count() == 2
+        assert window._service_combo.currentData() == "a"
+    finally:
+        window.close()
+        worker.stop()
