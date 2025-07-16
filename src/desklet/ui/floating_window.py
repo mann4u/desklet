@@ -252,6 +252,12 @@ class FloatingWindow(QWidget):
             index = self._service_combo.findData(conversation.service_id)
             if index >= 0:
                 self._service_combo.setCurrentIndex(index)
+            else:
+                # 原服务已被删除：仍显示原服务标识，且不自动改绑到其他服务。
+                self._service_combo.addItem(
+                    f"{conversation.service_id}（已删除）", conversation.service_id
+                )
+                self._service_combo.setCurrentIndex(self._service_combo.count() - 1)
         self._question_edit.setPlainText(conversation.draft_text)
         self.set_service_locked(conversation.bound)
         context = conversation.draft_context
