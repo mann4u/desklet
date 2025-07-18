@@ -213,7 +213,13 @@ class Coordinator:
             with suppress(Exception):
                 self.storage.set_setting("default_service_id", service_id)
 
-    def set_draft(self, conversation_id: str, *, text: str | None = None, context: str | None = None) -> None:
+    def set_draft(
+        self,
+        conversation_id: str,
+        *,
+        text: str | None = None,
+        context: str | None = None,
+    ) -> None:
         """保存草稿文本（草稿保护）：隐藏窗口或切换对话后仍保留可编辑内容。"""
         conversation = self.conversations.get(conversation_id)
         if conversation is None:
