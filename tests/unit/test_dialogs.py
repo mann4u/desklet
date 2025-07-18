@@ -170,3 +170,40 @@ def test_set_services_refreshes_combo_preserving_selection(qapp: QApplication) -
     finally:
         window.close()
         worker.stop()
+
+
+def test_deleted_service_still_displayed_on_restored_conversation(qapp: QApplication) -> None:
+    from desklet.backend import BackendWorker
+    from desklet.core.credentials import InMemoryCredentialStore
+    from desklet.providers.mock import ScriptedProvider
+    from desklet.ui.controller import AppController
+    from desklet.ui.floating_window import FloatingWindow
+
+    services = {
+        "a": ServiceConfig(
+            id="a",
+            name="A",
+            base_url="https://a.invalid/v1",
+            model="ma",
+            credential_index="ka",
+        )
+    }
+    worker = BackendWorker(
+        provider=ScriptedProvider(),
+        credentials=InMemoryCredentialStore({"ka": "k"}),
+        services=services,
+        on_event=lambda _e: None,
+        default_service_id="a",
+    )
+    worker.start()
+    window = FloatingWindow(AppController(worker), services)
+    try:
+        conversation = _conversation("c1", "旧问题")
+        conversation.service_id = "deleted-service"
+        window._on_conversation_opened(conversation)
+        assert window._service_combo.currentData() == "deleted-service"
+        assert "已删除" in window._service_combo.currentText()
+        assert window._service_combo.isEnabled() is False
+    finally:
+        window.close()
+        worker.stop()
