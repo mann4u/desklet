@@ -133,12 +133,8 @@ class DeskletApp:
     def open_history(self) -> None:
         coordinator = self._worker.coordinator
         self._history.set_conversations(coordinator.history())
-        busy = (
-            {coordinator._active.conversation_id}
-            if coordinator._active is not None
-            else set()
-        )
-        self._history.set_busy_ids(busy)
+        active_id = coordinator.active_conversation_id
+        self._history.set_busy_ids({active_id} if active_id is not None else set())
         self._history.show()
         self._history.raise_()
 

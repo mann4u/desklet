@@ -143,6 +143,13 @@ class Coordinator:
         return self.active_request_id is not None
 
     @property
+    def active_conversation_id(self) -> str | None:
+        """当前正在生成的对话；空闲时为 None。"""
+        if self._active is None or self._active.finished:
+            return None
+        return self._active.conversation_id
+
+    @property
     def save_error(self) -> str | None:
         """最近一次本地写入失败的信息；成功后清空。"""
         return self._save_error
