@@ -448,3 +448,30 @@ async def test_draft_is_protected_while_another_conversation_generates() -> None
     answer_a = conversation_a.last_assistant_message()
     assert answer_a is not None
     assert answer_a.text == "A1A2"
+
+
+async def test_active_conversation_id_tracks_generation() -> None:
+    from desklet.core.storage import InMemoryRepository
+
+    coordinator = Coordinator(
+        provider=ScriptedProvider(
+            turns=[
+                ScriptedTurn(
+                    chunks=[
+                        ScriptedChunk(text="a", delay=0.05, finish_reason="stop")
+                    ]
+                )
+            ]
+        ),
+        credentials=InMemoryCredentialStore({"ka": "key-a"}),
+        services=_services(),
+        emit=lambda _e: None,
+        default_service_id="a",
+        storage=InMemoryRepository(),
+    )
+    assert coordinator.active_conversation_id is None
+    conversation = coordinator.open_new_draft()
+    await coordinator.send(conversation.id, "问题")
+    assert coordinator.active_conversation_id == conversation.id
+    await _drain(coordinator)
+    assert coordinator.active_conversation_id is None
