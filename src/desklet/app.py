@@ -86,6 +86,7 @@ class DeskletApp:
         self._hotkey_backend = build_hotkey_backend()
         self._hotkey_warning: str | None = None
 
+        self._window.hidden.connect(self._on_window_hidden)
         self._window.history_requested.connect(self.open_history)
         self._window.settings_requested.connect(self.open_service_settings)
         self._tray.wake_requested.connect(self.wake)
@@ -123,6 +124,10 @@ class DeskletApp:
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
+
+    def _on_window_hidden(self) -> None:
+        """隐藏（Esc 或关闭）后把焦点还给唤起前的窗口。"""
+        self._tracker.restore()
 
     def open_conversation(self, conversation_id: str) -> None:
         self._controller.open_conversation(conversation_id)

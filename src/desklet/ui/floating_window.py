@@ -63,6 +63,7 @@ class FloatingWindow(QWidget):
 
     history_requested = Signal()
     settings_requested = Signal()
+    hidden = Signal()
 
     def __init__(
         self,
@@ -153,7 +154,7 @@ class FloatingWindow(QWidget):
         self._question_edit.textChanged.connect(self._on_draft_changed)
         self._context_edit.textChanged.connect(self._on_draft_changed)
         QShortcut(QKeySequence("Ctrl+Return"), self, self._on_send_clicked)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.hide)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self._hide_with_signal)
         self._refresh_controls()
 
     def set_hotkey_warning(self, message: str | None) -> None:
@@ -193,6 +194,11 @@ class FloatingWindow(QWidget):
         self._save_warning_label.setText(message or "")
         self._save_warning_label.setVisible(bool(message))
         self._copy_button.setVisible(bool(message))
+
+    def _hide_with_signal(self) -> None:
+        """Esc 隐藏：通知上层恢复焦点，并保留当前状态与草稿。"""
+        self.hide()
+        self.hidden.emit()
 
     def _on_draft_changed(self) -> None:
         if self._state.conversation_id is None:
