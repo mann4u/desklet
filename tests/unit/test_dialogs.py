@@ -207,3 +207,40 @@ def test_deleted_service_still_displayed_on_restored_conversation(qapp: QApplica
     finally:
         window.close()
         worker.stop()
+
+
+def test_escape_hides_and_emits_hidden_signal(qapp: QApplication) -> None:
+    from desklet.backend import BackendWorker
+    from desklet.core.credentials import InMemoryCredentialStore
+    from desklet.providers.mock import ScriptedProvider
+    from desklet.ui.controller import AppController
+    from desklet.ui.floating_window import FloatingWindow
+
+    services = {
+        "a": ServiceConfig(
+            id="a",
+            name="A",
+            base_url="https://a.invalid/v1",
+            model="ma",
+            credential_index="ka",
+        )
+    }
+    worker = BackendWorker(
+        provider=ScriptedProvider(),
+        credentials=InMemoryCredentialStore({"ka": "k"}),
+        services=services,
+        on_event=lambda _e: None,
+        default_service_id="a",
+    )
+    worker.start()
+    window = FloatingWindow(AppController(worker), services)
+    try:
+        window.show()
+        seen: list[bool] = []
+        window.hidden.connect(lambda: seen.append(True))
+        window._hide_with_signal()
+        assert window.isVisible() is False
+        assert seen == [True]
+    finally:
+        window.close()
+        worker.stop()
