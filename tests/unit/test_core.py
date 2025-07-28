@@ -339,3 +339,9 @@ def test_message_can_retry_matrix() -> None:
 def test_provider_protocol_types() -> None:
     assert TextDelta("x").text == "x"
     assert StreamEnd(None).finish_reason is None
+
+
+def test_package_version_is_release_candidate() -> None:
+    import desklet
+
+    assert desklet.__version__ == "1.0.0"

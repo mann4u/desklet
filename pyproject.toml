@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "desklet"
-version = "0.1.0"
+version = "1.0.0"
 description = "Windows 桌面浮窗助手：从任意应用唤起，用剪贴板内容提问"
 requires-python = ">=3.11"
 dependencies = [
