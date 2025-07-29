@@ -29,6 +29,12 @@
 - [ ] T13 对正在生成的对话取消删除，再停止并确认删除：取消时继续生成，删除成功后迟到片段不能恢复对话。
 - [ ] 记录实际测试的 Windows 版本与处理器架构。
 
+## 自动化
+
+- [x] `pytest -q` 全量通过（89 个用例）。
+- [x] `ruff check src tests` 无告警。
+- [x] CI 配置覆盖 Linux 与 Windows（`.github/workflows/ci.yml`）。
+
 ## 文档
 
 - [ ] 首次配置（`docs/first-run-setup.md`）。
