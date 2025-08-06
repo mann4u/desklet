@@ -577,11 +577,18 @@ class Coordinator:
     async def stop(self) -> bool:
         """通知后台取消当前请求，保留已收到的文字。"""
         active = self._active
-        if active is None or active.finished or active.task is None:
+        if active is None or active.finished:
             return False
-        active.task.cancel()
-        with suppress(asyncio.CancelledError, Exception):
-            await active.task
+        if active.task is not None:
+            active.task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await active.task
+        # 任务在开始执行前被取消时 _run 不会进入 finally，这里补齐终态。
+        self._finish_request(
+            active.request_id,
+            status=RequestStatus.STOPPED,
+            detail="用户已停止",
+        )
         return True
 
     # ---------------------------------------------------------------- 删除

@@ -345,3 +345,21 @@ def test_package_version_is_release_candidate() -> None:
     import desklet
 
     assert desklet.__version__ == "1.0.0"
+
+
+async def test_stop_immediately_after_send_finalizes_stopped() -> None:
+    coordinator, _, events = make_coordinator(
+        turns=[ScriptedTurn(chunks=[ScriptedChunk(text="迟到", delay=1.0, finish_reason="stop")])]
+    )
+    conversation = coordinator.open_new_draft()
+    await coordinator.send(conversation.id, "问题")
+    # 任务尚未被事件循环执行就立即停止
+    assert await coordinator.stop() is True
+    assert coordinator.is_busy is False
+    answer = conversation.last_assistant_message()
+    assert answer is not None
+    assert answer.status is MessageStatus.STOPPED
+    finished = [e for e in events if isinstance(e, RequestFinished)]
+    assert len(finished) == 1
+    assert finished[0].status is RequestStatus.STOPPED
+
