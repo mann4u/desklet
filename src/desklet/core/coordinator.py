@@ -346,6 +346,13 @@ class Coordinator:
         )
         return request_id
 
+    @staticmethod
+    def _is_context_assistant(message: Message) -> bool:
+        """只有正常结束或截断的回答才作为上下文；中断/失败/停止的半段不外发。"""
+        if message.role is not Role.ASSISTANT:
+            return False
+        return message.status in (MessageStatus.COMPLETED, MessageStatus.TRUNCATED)
+
     def _build_messages(
         self, conversation: Conversation, question: str, context: str
     ) -> list[dict[str, str]]:
@@ -356,7 +363,7 @@ class Coordinator:
                 continue
             if message.role is Role.USER:
                 messages.append({"role": "user", "content": message.text})
-            elif message.text.strip():
+            elif self._is_context_assistant(message) and message.text.strip():
                 messages.append({"role": "assistant", "content": message.text})
         content = f"{context.strip()}\n\n{question}" if context.strip() else question
         messages.append({"role": "user", "content": content})
@@ -386,7 +393,7 @@ class Coordinator:
                 continue
             if message.role is Role.USER:
                 messages.append({"role": "user", "content": message.text})
-            elif message.text.strip():
+            elif self._is_context_assistant(message) and message.text.strip():
                 messages.append({"role": "assistant", "content": message.text})
         question = target.question or ""
         content = f"{context.strip()}\n\n{question}" if context.strip() else question

@@ -363,3 +363,28 @@ async def test_stop_immediately_after_send_finalizes_stopped() -> None:
     assert len(finished) == 1
     assert finished[0].status is RequestStatus.STOPPED
 
+
+async def test_interrupted_partial_answer_is_not_sent_as_context() -> None:
+    coordinator, provider, _ = make_coordinator(
+        turns=[
+            ScriptedTurn(
+                chunks=[
+                    ScriptedChunk(text="半段回答", delay=0.01),
+                    ScriptedChunk(text="迟到", delay=5.0, finish_reason="stop"),
+                ]
+            ),
+            ScriptedTurn(chunks=[ScriptedChunk(text="第二问回答", finish_reason="stop")]),
+        ]
+    )
+    conversation = coordinator.open_new_draft()
+    await coordinator.send(conversation.id, "第一问")
+    await asyncio.sleep(0.05)
+    await coordinator.stop()
+    await coordinator.send(conversation.id, "第二问")
+    await drain(coordinator)
+    sent = provider.calls[1]["messages"]
+    assert isinstance(sent, list)
+    contents = [m["content"] for m in sent]
+    assert "第一问" in contents
+    assert "第二问" in contents
+    assert "半段回答" not in contents
