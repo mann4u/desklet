@@ -298,6 +298,13 @@ class Coordinator:
             context=context,
         )
         previous_messages = list(conversation.messages)
+        previous_state = (
+            conversation.service_id,
+            conversation.bound,
+            conversation.last_sent_at,
+            conversation.draft_text,
+            conversation.draft_context,
+        )
         if _retry_of is None:
             conversation.messages.extend([user_message, answer_message])
         else:
@@ -306,11 +313,19 @@ class Coordinator:
         conversation.service_id = config.id
         conversation.bound = True
         conversation.last_sent_at = now
-        draft_text = conversation.draft_text
         conversation.draft_text = ""
+        conversation.draft_context = ""
 
-        if not self._persist(conversation, restore=previous_messages, draft=draft_text):
-            # 写入失败：保留草稿，不发起请求。
+        if not self._persist(conversation):
+            # 写入失败：完整恢复草稿与绑定状态，不发起请求。
+            conversation.messages[:] = previous_messages
+            (
+                conversation.service_id,
+                conversation.bound,
+                conversation.last_sent_at,
+                conversation.draft_text,
+                conversation.draft_context,
+            ) = previous_state
             raise StorageWriteError(self._save_error or "写入本地历史失败")
         self._record_attempt(
             request_id=request_id,
@@ -552,22 +567,12 @@ class Coordinator:
 
     # ---------------------------------------------------------------- 持久化
 
-    def _persist(
-        self,
-        conversation: Conversation,
-        *,
-        restore: list[Message] | None = None,
-        draft: str | None = None,
-    ) -> bool:
+    def _persist(self, conversation: Conversation) -> bool:
         if self.storage is None:
             return True
         try:
             self.storage.save_conversation(conversation)
         except Exception as exc:  # noqa: BLE001 - 存储实现可抛出多种错误
-            if restore is not None:
-                conversation.messages[:] = restore
-            if draft is not None:
-                conversation.draft_text = draft
             self._save_error = f"保存失败：{exc}"
             return False
         self._save_error = None

@@ -294,11 +294,39 @@ def test_write_failure_rolls_back_and_keeps_draft() -> None:
     )
     conversation = coordinator.open_new_draft()
     conversation.draft_text = "草稿必须保留"
+    conversation.draft_context = "剪贴板预览"
+    original_service_id = conversation.service_id
     with pytest.raises(StorageWriteError):
         __import__("asyncio").run(coordinator.send(conversation.id, "问题"))
     assert conversation.draft_text == "草稿必须保留"
+    assert conversation.draft_context == "剪贴板预览"
+    assert conversation.service_id == original_service_id
+    assert conversation.bound is False
+    assert conversation.last_sent_at is None
     assert conversation.messages == []
     assert coordinator.save_error is not None
+
+
+async def test_sending_clears_draft_preview_after_success() -> None:
+    from desklet.core.storage import InMemoryRepository
+
+    coordinator = Coordinator(
+        provider=ScriptedProvider(
+            turns=[ScriptedTurn(chunks=[ScriptedChunk(text="回答", finish_reason="stop")])]
+        ),
+        credentials=InMemoryCredentialStore({"ka": "key-a"}),
+        services=_services(),
+        emit=lambda _e: None,
+        default_service_id="a",
+        storage=InMemoryRepository(),
+    )
+    conversation = coordinator.open_new_draft()
+    conversation.draft_text = "草稿"
+    conversation.draft_context = "预览"
+    await coordinator.send(conversation.id, "问题", context="预览")
+    assert conversation.draft_text == ""
+    assert conversation.draft_context == ""
+    await _drain(coordinator)
 
 
 def test_service_registry_changes_address_creates_new_config() -> None:
