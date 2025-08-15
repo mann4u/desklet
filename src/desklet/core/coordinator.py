@@ -169,9 +169,9 @@ class Coordinator:
         return self.services.get(service_id)
 
     def history(self) -> list[Conversation]:
-        """按最后发送时间倒序返回仍存在的对话。"""
+        """按最后发送时间倒序返回已实际发送且仍存在的对话。"""
         return sorted(
-            self.conversations.values(),
+            (item for item in self.conversations.values() if item.last_sent_at is not None),
             key=lambda item: (item.last_sent_at or 0.0, item.created_at),
             reverse=True,
         )

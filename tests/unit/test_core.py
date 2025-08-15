@@ -388,3 +388,18 @@ async def test_interrupted_partial_answer_is_not_sent_as_context() -> None:
     assert "第一问" in contents
     assert "第二问" in contents
     assert "半段回答" not in contents
+
+
+async def test_history_only_lists_sent_conversations() -> None:
+    coordinator, _, _ = make_coordinator(
+        turns=[
+            ScriptedTurn(chunks=[ScriptedChunk(text="完成", finish_reason="stop")]),
+        ]
+    )
+    draft = coordinator.open_new_draft()
+    assert coordinator.history() == []
+    await coordinator.send(draft.id, "已发送问题")
+    await drain(coordinator)
+    coordinator.open_new_draft()
+    history = coordinator.history()
+    assert [item.id for item in history] == [draft.id]
