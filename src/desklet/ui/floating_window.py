@@ -229,13 +229,18 @@ class FloatingWindow(QWidget):
             service_id=service_id,
         )
 
+    def _last_assistant_block(self) -> _Block | None:
+        for block in reversed(self._state.blocks):
+            if block.role == "assistant":
+                return block
+        return None
+
     def _on_retry_clicked(self) -> None:
         if self._state.conversation_id is None or self._state.active_request_id is not None:
             return
-        for block in reversed(self._state.blocks):
-            if block.role == "assistant" and _is_retryable(block):
-                self._controller.retry(self._state.conversation_id, block.message_id)
-                return
+        block = self._last_assistant_block()
+        if block is not None and _is_retryable(block):
+            self._controller.retry(self._state.conversation_id, block.message_id)
 
     def _on_conversation_opened(self, conversation: Conversation) -> None:
         self._state = _ViewState(
@@ -292,10 +297,11 @@ class FloatingWindow(QWidget):
             return
         self._state.active_request_id = event.request_id
         self._state.active_answer_message_id = event.answer_message_id
-        self._state.blocks.append(
-            _Block(role="user", text=event.question, status=MessageStatus.COMPLETED,
-                   message_id="")
-        )
+        if not event.retry:
+            self._state.blocks.append(
+                _Block(role="user", text=event.question, status=MessageStatus.COMPLETED,
+                       message_id="")
+            )
         self._state.blocks.append(
             _Block(
                 role="assistant",
@@ -363,10 +369,8 @@ class FloatingWindow(QWidget):
         busy = self._state.active_request_id is not None
         self._send_button.setEnabled(not busy and self._state.conversation_id is not None)
         self._stop_button.setEnabled(busy)
-        retryable = any(
-            block.role == "assistant" and _is_retryable(block)
-            for block in self._state.blocks
-        )
+        last = self._last_assistant_block()
+        retryable = last is not None and _is_retryable(last)
         self._retry_button.setEnabled(not busy and retryable)
 
 

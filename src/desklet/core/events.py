@@ -13,6 +13,8 @@ class RequestStarted:
     request_id: str
     answer_message_id: str
     question: str = ""
+    #: 是否为手动重试（重试不新增用户消息）。
+    retry: bool = False
 
 
 @dataclass(frozen=True)

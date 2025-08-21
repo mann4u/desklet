@@ -183,6 +183,10 @@ def test_failure_shows_message_and_allows_retry(qapp: QApplication) -> None:
             and "重试成功" in window._transcript.toPlainText(),
         )
         assert len(provider.calls) == 2
+        # 重试不重复插入用户消息；重试成功后不再提供重试入口
+        users = [b for b in window._state.blocks if b.role == "user"]
+        assert len(users) == 1
+        assert window._retry_button.isEnabled() is False
     finally:
         window.close()
         worker.stop()

@@ -353,6 +353,7 @@ class Coordinator:
                 request_id=request_id,
                 answer_message_id=answer_message.id,
                 question=question,
+                retry=_retry_of is not None,
             )
         )
         active.task = asyncio.create_task(
