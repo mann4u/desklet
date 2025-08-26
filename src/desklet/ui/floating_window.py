@@ -259,6 +259,12 @@ class FloatingWindow(QWidget):
                 for message in conversation.messages
             ],
         )
+        for block in reversed(self._state.blocks):
+            if block.role == "assistant" and block.status is MessageStatus.GENERATING:
+                # 重新打开生成中的对话：恢复活动请求，增量与停止继续生效。
+                self._state.active_request_id = block.request_id
+                self._state.active_answer_message_id = block.message_id
+                break
         if conversation.service_id is not None:
             index = self._service_combo.findData(conversation.service_id)
             if index >= 0:

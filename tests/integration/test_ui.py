@@ -206,3 +206,37 @@ def test_missing_credential_reports_error_without_freezing(qapp: QApplication) -
     finally:
         window.close()
         worker.stop()
+
+
+def test_reopening_generating_conversation_restores_active_request(qapp: QApplication) -> None:
+    worker, controller, window, _provider = _build(
+        qapp,
+        [
+            ScriptedTurn(
+                chunks=[
+                    ScriptedChunk(text="慢回答", delay=0.4, finish_reason="stop"),
+                ]
+            )
+        ],
+    )
+    try:
+        controller.new_draft()
+        assert _pump(qapp, lambda: window._state.conversation_id is not None)
+        conversation_id = window._state.conversation_id
+        window._question_edit.setPlainText("慢问题")
+        window._on_send_clicked()
+        assert _pump(qapp, lambda: window._state.active_request_id is not None)
+        controller.new_draft()
+        assert _pump(qapp, lambda: window._state.conversation_id != conversation_id)
+        controller.open_conversation(str(conversation_id))  # type: ignore[arg-type]
+        assert _pump(qapp, lambda: window._state.conversation_id == conversation_id)
+        assert window._state.active_request_id is not None
+        assert window._stop_button.isEnabled() is True
+        assert window._send_button.isEnabled() is False
+        assert _pump(qapp, lambda: "慢回答" in window._transcript.toPlainText(), 3.0)
+        assert window._state.active_request_id is None
+        assert "已完成" in window._status_label.text()
+    finally:
+        window.close()
+        worker.stop()
+
