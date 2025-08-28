@@ -75,6 +75,7 @@ class FloatingWindow(QWidget):
         self._controller = controller
         self._services = services
         self._state = _ViewState()
+        self._loading = False
         self.setWindowTitle("Desklet")
         self.resize(520, 620)
 
@@ -162,16 +163,6 @@ class FloatingWindow(QWidget):
         self._hotkey_label.setText(message or "")
         self._hotkey_label.setVisible(bool(message))
 
-    def refresh_clipboard_preview(self) -> None:
-        """新建草稿时按需读取剪贴板文本，作为可移除预览。"""
-        clipboard = QApplication.clipboard()
-        if clipboard is not None:
-            self._context_edit.setPlainText(clipboard.text())
-
-    def reset_draft_inputs(self) -> None:
-        self._question_edit.setPlainText("")
-        self._context_edit.setPlainText("")
-
     def set_services(self, services: dict[str, ServiceConfig]) -> None:
         """服务配置变更后刷新下拉框，保留当前选择。"""
         self._services = dict(services)
@@ -201,13 +192,22 @@ class FloatingWindow(QWidget):
         self.hidden.emit()
 
     def _on_draft_changed(self) -> None:
-        if self._state.conversation_id is None:
+        if self._loading or self._state.conversation_id is None:
             return
         self._controller.set_draft(
             self._state.conversation_id,
             text=self._question_edit.toPlainText(),
             context=self._context_edit.toPlainText(),
         )
+
+    def _set_draft_edits(self, question: str, context: str) -> None:
+        """程序化更新输入框，不触发草稿同步，避免写入其他对话的草稿。"""
+        self._loading = True
+        try:
+            self._question_edit.setPlainText(question)
+            self._context_edit.setPlainText(context)
+        finally:
+            self._loading = False
 
     def _on_copy_clicked(self) -> None:
         clipboard = QApplication.clipboard()
@@ -275,14 +275,14 @@ class FloatingWindow(QWidget):
                     f"{conversation.service_id}（已删除）", conversation.service_id
                 )
                 self._service_combo.setCurrentIndex(self._service_combo.count() - 1)
-        self._question_edit.setPlainText(conversation.draft_text)
         self.set_service_locked(conversation.bound)
         context = conversation.draft_context
         if not conversation.messages and not context:
             # 新建草稿：按需读取剪贴板文本作为可移除的预览。
             clipboard = QApplication.clipboard()
             context = clipboard.text() if clipboard is not None else ""
-        self._context_edit.setPlainText(context)
+        self._set_draft_edits(conversation.draft_text, context)
+        self.set_save_warning(None)
         self._render()
 
     def _on_action_failed(self, action: str, message: str) -> None:
@@ -317,8 +317,7 @@ class FloatingWindow(QWidget):
                 request_id=event.request_id,
             )
         )
-        self._question_edit.setPlainText("")
-        self._context_edit.setPlainText("")
+        self._set_draft_edits("", "")
 
     def _handle_delta(self, event: AnswerDelta) -> None:
         if event.request_id != self._state.active_request_id:

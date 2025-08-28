@@ -240,3 +240,25 @@ def test_reopening_generating_conversation_restores_active_request(qapp: QApplic
         window.close()
         worker.stop()
 
+
+def test_new_draft_clipboard_preview_does_not_leak_into_previous_draft(qapp: QApplication) -> None:
+    worker, controller, window, _provider = _build(qapp, [])
+    try:
+        controller.new_draft()
+        assert _pump(qapp, lambda: window._state.conversation_id is not None)
+        first_id = window._state.conversation_id
+        assert first_id is not None
+        window._context_edit.setPlainText("旧对话预览")
+        window._on_draft_changed()
+        assert _pump(
+            qapp,
+            lambda: worker.coordinator.conversations[first_id].draft_context == "旧对话预览",
+        )
+        QApplication.clipboard().setText("新对话剪贴板")
+        controller.new_draft()
+        assert _pump(qapp, lambda: window._state.conversation_id != first_id)
+        assert window._context_edit.toPlainText() == "新对话剪贴板"
+        assert worker.coordinator.conversations[first_id].draft_context == "旧对话预览"
+    finally:
+        window.close()
+        worker.stop()

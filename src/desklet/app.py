@@ -112,7 +112,6 @@ class DeskletApp:
         """普通唤起：记住前台窗口，打开新草稿并显示。"""
         self._tracker.remember()
         self._controller.new_draft()
-        self._window.refresh_clipboard_preview()
         self._window.show()
         self._window.raise_()
         self._window.activateWindow()
