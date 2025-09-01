@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import sys
+from typing import Any
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from .backend import BackendWorker
 from .core.credentials import CredentialStore, EnvCredentialStore
 from .core.diagnostics import DiagnosticsLogger
-from .core.service_registry import ServiceRegistry, check_connection
+from .core.service_registry import (
+    ServiceRegistry,
+    ServiceRegistryError,
+    check_connection,
+)
 from .core.services import DEFAULT_SERVICES
 from .providers.openai_compat import OpenAICompatProvider
+from .storage.db import StorageError
 from .storage.repository import SqliteStorage
 from .storage.settings_store import SettingsStore, default_app_data_dir
 from .ui.controller import AppController
@@ -21,7 +27,11 @@ from .ui.service_settings_dialog import ServiceSettingsDialog
 from .ui.settings_dialog import SettingsDialog
 from .ui.tray import TrayController
 from .windows.hotkey import NullHotkeyBackend
-from .windows.single_instance import ForegroundWindowTracker, acquire_single_instance
+from .windows.single_instance import (
+    ForegroundWindowTracker,
+    acquire_single_instance,
+    release_single_instance,
+)
 
 
 def build_credential_store() -> CredentialStore:
@@ -52,18 +62,7 @@ class DeskletApp:
         self._tracker = ForegroundWindowTracker()
 
         self._storage = SqliteStorage(self._data_dir / "desklet.db")
-        self._storage.open()
         self._services = dict(DEFAULT_SERVICES)
-        for service in self._storage.list_services().values():
-            self._services[service.id] = service
-        for service in self._services.values():
-            if service.id not in self._storage.list_services():
-                self._storage.upsert_service(service)
-        default_service_id = (
-            self._settings.default_service_id
-            or self._storage.get_setting("default_service_id")
-            or next(iter(self._services))
-        )
         self._credentials = build_credential_store()
         self._registry = ServiceRegistry(self._storage, self._credentials)
         self._diagnostics = DiagnosticsLogger(self._data_dir / "diagnostics.log")
@@ -73,11 +72,12 @@ class DeskletApp:
             credentials=self._credentials,
             services=self._services,
             on_event=self._diagnostics.handle_event,
-            default_service_id=default_service_id,
+            default_service_id=self._settings.default_service_id,
             storage=self._storage,
             idle_timeout=30.0,
         )
         self._worker.start()
+        self._bootstrap()
 
         self._controller = AppController(self._worker)
         self._window = FloatingWindow(self._controller, self._services)
@@ -85,6 +85,7 @@ class DeskletApp:
         self._tray = TrayController()
         self._hotkey_backend = build_hotkey_backend()
         self._hotkey_warning: str | None = None
+        self._shutdown_done = False
 
         self._window.hidden.connect(self._on_window_hidden)
         self._window.history_requested.connect(self.open_history)
@@ -95,8 +96,37 @@ class DeskletApp:
         self._tray.quit_requested.connect(self.quit)
         self._history.open_requested.connect(self.open_conversation)
         self._history.delete_requested.connect(self.delete_conversation)
+        self._controller.history_loaded.connect(self._on_history_loaded)
+        self._controller.services_updated.connect(self._on_services_updated)
+        self._controller.service_tested.connect(self._on_service_tested)
+        self._controller.notification.connect(self._tray.notify)
         self._tray.show()
         self.register_hotkey()
+
+    def _bootstrap(self) -> None:
+        """在后台线程读取并补齐服务配置与默认服务。"""
+
+        async def action() -> tuple[dict[str, Any], str | None]:
+            stored = self._storage.list_services()
+            for service in DEFAULT_SERVICES.values():
+                if service.id not in stored:
+                    self._storage.upsert_service(service)
+                    stored[service.id] = service
+            self._services.clear()
+            self._services.update(stored)
+            default_id = (
+                self._settings.default_service_id
+                or self._storage.get_setting("default_service_id")
+                or next(iter(stored), None)
+            )
+            coordinator = self._worker.coordinator
+            coordinator.services = self._services
+            coordinator.default_service_id = default_id
+            return stored, default_id
+
+        _stored, default_id = self._worker.call(action())
+        if default_id is not None:
+            self._settings.default_service_id = default_id
 
     # ---------------------------------------------------------------- 动作
 
@@ -135,25 +165,18 @@ class DeskletApp:
         self._window.activateWindow()
 
     def open_history(self) -> None:
-        coordinator = self._worker.coordinator
-        self._history.set_conversations(coordinator.history())
-        active_id = coordinator.active_conversation_id
-        self._history.set_busy_ids({active_id} if active_id is not None else set())
+        self._controller.load_history()
+
+    def _on_history_loaded(self, history: object, active_id: object) -> None:
+        conversations = list(history) if isinstance(history, list) else []
+        self._history.set_conversations(conversations)
+        busy = {str(active_id)} if active_id is not None else set()
+        self._history.set_busy_ids(busy)
         self._history.show()
         self._history.raise_()
 
     def delete_conversation(self, conversation_id: str) -> None:
-        async def action() -> bool:
-            return await self._worker.coordinator.delete_conversation(conversation_id)
-
-        def done(_result: object) -> None:
-            self.open_history()
-
-        self._worker.submit(
-            action(),
-            done=done,
-            error=lambda exc: self._tray.notify("Desklet 删除失败", str(exc)),
-        )
+        self._controller.delete_conversation(conversation_id)
 
     def open_settings(self) -> None:
         dialog = SettingsDialog(
@@ -168,7 +191,7 @@ class DeskletApp:
         self._settings.hotkey = dialog.hotkey
         self._settings.default_service_id = dialog.default_service_id
         self._settings_store.save(self._settings)
-        self._worker.coordinator.set_default_service(self._settings.default_service_id)
+        self._controller.set_default_service(self._settings.default_service_id)
         self.register_hotkey()
 
     def open_service_settings(self) -> None:
@@ -180,8 +203,10 @@ class DeskletApp:
     def _save_service(self, payload: dict) -> None:
         service_id = str(payload.get("id") or "").strip()
         secret = str(payload.get("secret") or "")
-        try:
-            if service_id and service_id in self._services:
+        existing = bool(service_id) and service_id in self._services
+
+        async def action() -> tuple[Any, dict[str, Any], str | None]:
+            if existing:
                 updated = self._registry.update(
                     service_id,
                     name=payload.get("name"),
@@ -197,59 +222,103 @@ class DeskletApp:
                     model=str(payload.get("model") or ""),
                     credential_index=str(payload.get("credential_index") or ""),
                 )
-        except Exception as exc:  # noqa: BLE001 - 配置错误直接提示用户
-            self._tray.notify("Desklet 保存失败", str(exc))
-            return
-        if secret and not self._registry.set_secret(updated.credential_index, secret):
-            self._tray.notify("Desklet 凭据写入失败", "请重新配置密钥，密钥不会保存到普通文件")
-            return
-        self._services.clear()
-        self._services.update(self._registry.list_services())
-        self._worker.coordinator.services = self._services
+            if secret and not self._registry.set_secret(updated.credential_index, secret):
+                raise ServiceRegistryError(
+                    "凭据写入失败：请重新配置密钥，密钥不会保存到普通文件"
+                )
+            services = self._registry.list_services()
+            coordinator = self._worker.coordinator
+            coordinator.services = services
+            new_default: str | None = None
+            if updated.id != service_id and coordinator.default_service_id == service_id:
+                new_default = updated.id
+                coordinator.set_default_service(new_default)
+            return updated, services, new_default
+
+        self._worker.submit(
+            action(),
+            done=lambda result: self._controller.services_updated.emit(*result),
+            error=lambda exc: self._controller.notification.emit(
+                "Desklet 保存失败", str(exc)
+            ),
+        )
+
+    def _on_services_updated(
+        self, updated: object, services: object, new_default: object
+    ) -> None:
+        if isinstance(services, dict):
+            self._services.clear()
+            self._services.update(services)
         self._window.set_services(self._services)
-        self._tray.notify("Desklet", f"已保存服务：{updated.name}")
+        if isinstance(new_default, str):
+            self._settings.default_service_id = new_default
+            self._settings_store.save(self._settings)
+        name = getattr(updated, "name", "")
+        self._tray.notify("Desklet", f"已保存服务：{name}")
 
     def _test_service(self, service_id: str) -> None:
-        service = self._registry.get(service_id)
-        if service is None:
-            return
-        provider = self._worker.provider
-
         async def action() -> tuple[bool, str | None]:
-            return await check_connection(provider, service, self._credentials)
-
-        def done(result: object) -> None:
-            ok, message = result if isinstance(result, tuple) else (False, "未知结果")
-            self._tray.notify(
-                "Desklet 连接测试",
-                "连接成功" if ok else f"连接失败：{message}",
+            service = self._registry.get(service_id)
+            if service is None:
+                return False, "服务配置不存在"
+            return await check_connection(
+                self._worker.provider, service, self._credentials
             )
 
         self._worker.submit(
             action(),
-            done=done,
-            error=lambda exc: self._tray.notify("Desklet 连接测试失败", str(exc)),
+            done=lambda result: self._controller.service_tested.emit(*result),
+            error=lambda exc: self._controller.notification.emit(
+                "Desklet 连接测试失败", str(exc)
+            ),
         )
 
-    def quit(self) -> None:
-        """显式退出：释放快捷键、停止后台线程、关闭数据库并退出应用。"""
+    def _on_service_tested(self, ok: bool, message: object) -> None:
+        self._tray.notify(
+            "Desklet 连接测试",
+            "连接成功" if ok else f"连接失败：{message}",
+        )
+
+    def shutdown(self) -> None:
+        """停止后台线程并释放快捷键；可重复调用。"""
+        if self._shutdown_done:
+            return
+        self._shutdown_done = True
         self._hotkey_backend.unregister()
         self._tray.hide()
         self._worker.stop()
-        self._storage.close()
         self._window.close()
+
+    def quit(self) -> None:
+        """显式退出：释放快捷键、停止后台线程并退出应用。"""
+        self.shutdown()
         self._app.quit()
 
 
 def main() -> int:
     if not acquire_single_instance():
         return 1
-    app = QApplication(sys.argv)
-    # 按 Esc 隐藏，只有托盘“退出”才结束应用。
-    app.setQuitOnLastWindowClosed(False)
-    desklet = DeskletApp(app)
-    desklet.wake()
-    return app.exec()
+    try:
+        app = QApplication(sys.argv)
+        # 按 Esc 隐藏，只有托盘“退出”才结束应用。
+        app.setQuitOnLastWindowClosed(False)
+        try:
+            desklet = DeskletApp(app)
+        except StorageError as exc:
+            QMessageBox.critical(
+                None,
+                "Desklet",
+                f"无法打开本地历史：{exc}\n"
+                "原文件已保留，请从备份恢复或修复后重试。",
+            )
+            return 1
+        desklet.wake()
+        try:
+            return app.exec()
+        finally:
+            desklet.shutdown()
+    finally:
+        release_single_instance()
 
 
 if __name__ == "__main__":
