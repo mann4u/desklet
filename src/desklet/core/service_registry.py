@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import aclosing
 
 from ..providers.errors import ProviderError
 from .credentials import CredentialStore
@@ -58,6 +59,8 @@ class ServiceRegistry:
             raise ServiceRegistryError("接口地址必须以 http:// 或 https:// 开头")
         if not model.strip():
             raise ServiceRegistryError("模型不能为空")
+        if service_id.strip() in self._repository.list_services():
+            raise ServiceRegistryError("服务标识已存在")
         service = ServiceConfig(
             id=service_id.strip(),
             name=name.strip() or service_id.strip(),
@@ -86,7 +89,7 @@ class ServiceRegistry:
                 base_url=new_base_url,
                 model=str(changes.get("model", current.model)),
                 credential_index=str(changes.get("credential_index", current.credential_index)),
-                enabled=bool(changes.get("enabled", True)),
+                enabled=bool(changes.get("enabled", current.enabled)),
             )
             self._repository.upsert_service(replacement)
             # 旧配置保留但禁用，历史仍指向原标识，禁止向新地址转发旧内容。
@@ -149,12 +152,14 @@ async def check_connection(
     if not api_key:
         return False, "缺少凭据：请先填写密钥"
     try:
-        async for _event in provider.stream_chat(
+        stream = provider.stream_chat(
             service=service,
             api_key=api_key,
             messages=[{"role": "user", "content": CONNECTION_TEST_PROMPT}],
-        ):
-            break
+        )
+        async with aclosing(stream):
+            async for _event in stream:
+                break
     except ProviderError as exc:
         return False, exc.message
     return True, None

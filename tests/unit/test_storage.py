@@ -12,7 +12,11 @@ from desklet.core.coordinator import (
 from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.events import CoreEvent
 from desklet.core.models import FailureKind, MessageStatus, ServiceConfig
-from desklet.core.service_registry import ServiceRegistry, check_connection
+from desklet.core.service_registry import (
+    ServiceRegistry,
+    ServiceRegistryError,
+    check_connection,
+)
 from desklet.providers.errors import ProviderError
 from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
 from desklet.storage.db import SCHEMA_VERSION, Database, StorageError
@@ -503,3 +507,53 @@ async def test_active_conversation_id_tracks_generation() -> None:
     assert coordinator.active_conversation_id == conversation.id
     await _drain(coordinator)
     assert coordinator.active_conversation_id is None
+
+
+def test_service_registry_rejects_duplicate_id_and_preserves_disabled_state() -> None:
+    from desklet.core.storage import InMemoryRepository
+
+    repo = InMemoryRepository()
+    registry = ServiceRegistry(repo, InMemoryCredentialStore({"ka": "key-a"}))
+    registry.create(
+        service_id="custom",
+        name="自定义",
+        base_url="https://old.invalid/v1",
+        model="m1",
+        credential_index="ka",
+        enabled=False,
+    )
+    with pytest.raises(ServiceRegistryError):
+        registry.create(
+            service_id="custom",
+            name="重复",
+            base_url="https://dup.invalid/v1",
+            model="m1",
+            credential_index="ka",
+        )
+    updated = registry.update("custom", base_url="https://new.invalid/v1")
+    assert updated.id != "custom"
+    assert updated.enabled is False
+
+
+async def test_connection_test_closes_stream_after_first_event() -> None:
+    from desklet.providers.base import StreamEnd, TextDelta
+
+    class ClosingProvider:
+        closed = False
+
+        async def stream_chat(self, *, service, api_key, messages):
+            try:
+                yield TextDelta("pong")
+                yield StreamEnd("stop")
+            finally:
+                ClosingProvider.closed = True
+
+    service = ServiceConfig(
+        id="a", name="A", base_url="https://a.invalid/v1", model="ma", credential_index="ka"
+    )
+    ok, message = await check_connection(
+        ClosingProvider(), service, InMemoryCredentialStore({"ka": "key-a"})
+    )
+    assert ok is True
+    assert message is None
+    assert ClosingProvider.closed is True
