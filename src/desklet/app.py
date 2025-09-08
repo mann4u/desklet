@@ -76,8 +76,12 @@ class DeskletApp:
             storage=self._storage,
             idle_timeout=30.0,
         )
-        self._worker.start()
-        self._bootstrap()
+        try:
+            self._worker.start()
+            self._bootstrap()
+        except BaseException:
+            self._worker.stop()
+            raise
 
         self._controller = AppController(self._worker)
         self._window = FloatingWindow(self._controller, self._services)

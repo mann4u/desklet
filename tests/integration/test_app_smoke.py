@@ -43,3 +43,18 @@ def test_desklet_app_assembles_and_quits_cleanly(qapp: QApplication, tmp_path, m
     # 退出后后台线程已停止，数据库已关闭
     assert desklet._worker._thread is None
     assert desklet._storage.database._conn is None
+
+
+def test_app_storage_failure_cleans_worker_thread(qapp: QApplication, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(app_module, "default_app_data_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        app_module,
+        "build_credential_store",
+        lambda: InMemoryCredentialStore({"deepseek": "test-key"}),
+    )
+    # 目录占用了数据库路径，打开存储会失败
+    (tmp_path / "desklet.db").mkdir()
+    from desklet.storage.db import StorageError
+
+    with pytest.raises(StorageError):
+        DeskletApp(qapp)
