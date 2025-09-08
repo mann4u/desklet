@@ -43,7 +43,10 @@ class _HotkeyThread(threading.Thread):
         ]
         user32.GetMessageW.restype = wintypes.BOOL
 
-        self._thread_id = threading.get_ident()
+        # PostThreadMessageW 需要 Win32 线程 ID，而不是 Python 线程标识。
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+        self._thread_id = int(kernel32.GetCurrentThreadId())
         try:
             modifiers, vk = parse_hotkey(self.spec)
         except ValueError as exc:
@@ -62,7 +65,8 @@ class _HotkeyThread(threading.Thread):
         try:
             message = wintypes.MSG()
             while not self._stop_requested.is_set():
-                if user32.GetMessageW(ctypes.byref(message), None, 0, 0) == 0:
+                result = user32.GetMessageW(ctypes.byref(message), None, 0, 0)
+                if result <= 0:
                     break
                 if message.message == WM_HOTKEY and message.wParam == self.hotkey_id:
                     self.callback()
@@ -77,7 +81,15 @@ class _HotkeyThread(threading.Thread):
         self._stop_requested.set()
         thread_id = self._thread_id
         if thread_id is not None:
-            ctypes.WinDLL("user32").PostThreadMessageW(thread_id, WM_QUIT, 0, 0)  # type: ignore[attr-defined]
+            user32 = ctypes.WinDLL("user32", use_last_error=True)  # type: ignore[attr-defined]
+            user32.PostThreadMessageW.argtypes = [
+                wintypes.DWORD,
+                wintypes.UINT,
+                wintypes.WPARAM,
+                wintypes.LPARAM,
+            ]
+            user32.PostThreadMessageW.restype = wintypes.BOOL
+            user32.PostThreadMessageW(thread_id, WM_QUIT, 0, 0)
 
 
 class WindowsHotkeyBackend:
