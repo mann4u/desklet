@@ -1,5 +1,3 @@
-"""v0.3 验收记录（本地历史与双服务隔离）。"""
-
 # v0.3 验收记录
 
 **运行环境**：macOS 15（Darwin 27.4.0，arm64），Python 3.12.15，PySide6 6.12.1，SQLite（Python 标准库 `sqlite3`），`QT_QPA_PLATFORM=offscreen`，模拟服务为本地 HTTP SSE。

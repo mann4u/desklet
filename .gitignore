@@ -1,7 +1,3 @@
-# 本地规划材料，始终不提交
-/PLAN.md
-/desklet-flow.png
-
 # Python
 __pycache__/
 *.py[cod]

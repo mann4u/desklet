@@ -9,7 +9,7 @@
 | 开发机 | macOS（Darwin 27.4.0，arm64） |
 | Python | 3.12.15（项目要求 >= 3.11） |
 | 测试平台 | 离屏 Qt（`QT_QPA_PLATFORM=offscreen`） |
-| 目标平台 | Windows 10/11 x64（v0.1 尚未在 Windows 实机验证，见「已知限制」） |
+| 目标平台 | Windows 10/11 x64（未在 Windows 实机验证，见「已知限制」） |
 
 ## 直接依赖
 
@@ -40,7 +40,6 @@
 | idna | 3.22 | BSD-3-Clause |
 | sniffio | 1.3.1 | MIT / Apache-2.0 |
 | truststore | 0.10.5 | MIT |
-| certifi | 2026.7.22 | MPL-2.0 |
 | packaging / pluggy / iniconfig / pygments | 26.4 / 1.7.0 / 2.3.1 / 2.21.0 | BSD-2-Clause / MIT / MIT / BSD-2-Clause |
 
 > 说明：`openai` 3.x 的 HTTP 传输层依赖为 `httpx2`（本机安装的包名）。许可证与来源在 v1.0 打包前复核一次。

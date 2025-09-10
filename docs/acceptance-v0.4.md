@@ -1,5 +1,3 @@
-"""v0.4 验收记录（后台单任务与故障恢复）。"""
-
 # v0.4 验收记录
 
 **运行环境**：macOS 15（Darwin 27.4.0，arm64），Python 3.12.15，SQLite（标准库），`QT_QPA_PLATFORM=offscreen`，模拟服务为本地 HTTP SSE。

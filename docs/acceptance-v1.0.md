@@ -20,6 +20,6 @@
 
 **全量自动化测试**：89 个通过（`pytest -q`），`ruff check` 无告警；版本号 1.0.0。
 
-**发布包内容核对（自动化部分）**：`.gitignore` 排除 `PLAN.md`、`desklet-flow.png`、`.venv/`、`*.db`、`*.log`；`tests/` 与 `docs/` 不进入 Windows 打包配置（`packaging/desklet.spec` 只收 `src/desklet/app.py`）。
+**发布包内容核对（自动化部分）**：`.gitignore` 排除 `.venv/`、`*.db`、`*.log` 与本地缓存；`tests/`、`docs/` 与历史数据库不进入 Windows 打包配置（`packaging/desklet.spec` 只收 `src/desklet/app.py`）。
 
 **待 Windows 实机验证**：在无 Python/Qt 的干净 Windows 电脑上安装、升级、回退；托盘图标、`RegisterHotKey` 实际注册、焦点恢复、Windows 凭据管理器读写；记录实际测试的 Windows 版本与处理器架构。操作步骤见 `docs/release-checklist.md`。
