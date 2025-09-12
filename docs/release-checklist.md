@@ -8,7 +8,7 @@
 
 ## 打包
 
-- [ ] 用 `pyside6-deploy` 生成目录式 Windows 包并压缩（参考 `packaging/desklet.spec`）。
+- [ ] 在 Windows 上执行 `pyside6-deploy -c packaging/desklet.spec` 生成目录式 Windows 包并压缩。
 - [ ] 在无 Python 或 Qt 的干净 Windows 电脑上启动测试包。
 - [ ] 检查发布包中不含：个人历史（`desklet.db`）、测试密钥、开发日志（`diagnostics.log`）、`.venv`、测试夹具。
 

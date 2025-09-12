@@ -1,19 +1,33 @@
-; Desklet v0.2 最小 Windows 打包配置（Nuitka / pyside6-deploy 前的占位说明）
-; 正式发布（v1.0）会用 pyside6-deploy 生成目录式 Windows 包并压缩。
-; 本文件只记录首版最小测试包的构建参数，便于提前检查目标机器的 Qt 运行依赖。
+[app]
+# Desklet Windows 桌面部署配置（pyside6-deploy）。
+# 在仓库根目录执行：pyside6-deploy -c packaging/desklet.spec
+# 产物为 build/windows 下的目录式发行包，压缩后不含 tests/、docs/ 与本地历史。
+title = Desklet
+project_dir = ..
+input_file = src/desklet/app.py
+exec_directory = build/windows
+project_file =
+icon =
 
-[project]
-name = "desklet"
-entry_point = "src/desklet/app.py"
-mode = "standalone"
-output_dir = "build/windows"
+[python]
+packages = Nuitka==4.1.1
 
 [qt]
-plugins = ["platforms", "styles", "imageformats"]
-exclude_modules = ["PySide6.QtWebEngineCore", "PySide6.QtPdf", "PySide6.QtMultimedia"]
+qml_files =
+excluded_qml_plugins =
+modules = QtCore, QtGui, QtWidgets
+plugins = platforms, styles, imageformats
 
-[notes]
-; 构建命令（Windows 测试机）：
-;   pip install -r requirements.lock
-;   pyside6-deploy src/desklet/app.py
-; 验证项：无 Python/Qt 环境可启动；托盘、快捷键、浮窗可见。
+[nuitka]
+mode = standalone
+extra_args = --quiet --noinclude-qt-translations
+macos.permissions =
+
+[buildozer]
+mode = debug
+recipe_dir =
+jars_dir =
+ndk_path =
+sdk_path =
+local_libs =
+arch =
