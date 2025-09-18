@@ -7,10 +7,11 @@ import threading
 import time
 
 from desklet.backend import BackendWorker
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.models import Conversation, MessageStatus, ServiceConfig
-from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
 from desklet.storage.repository import SqliteStorage
+
+from ..fixtures.fakes import InMemoryCredentialStore
+from ..fixtures.scripted_provider import ScriptedChunk, ScriptedProvider, ScriptedTurn
 
 
 def _wait_for(predicate, timeout: float = 3.0) -> bool:

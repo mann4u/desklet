@@ -17,7 +17,6 @@ from desklet.core.coordinator import (
     Coordinator,
     StorageWriteError,
 )
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.events import CoreEvent
 from desklet.core.models import (
     FailureKind,
@@ -25,11 +24,12 @@ from desklet.core.models import (
     ServiceConfig,
 )
 from desklet.providers.errors import ProviderError
-from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
 from desklet.storage.db import Database, StorageError
 from desklet.storage.repository import SqliteStorage
 
+from ..fixtures.fakes import InMemoryCredentialStore
 from ..fixtures.inputs import SYNTHETIC_DRAFT_B, SYNTHETIC_EMAIL_A
+from ..fixtures.scripted_provider import ScriptedChunk, ScriptedProvider, ScriptedTurn
 
 
 def _services() -> dict[str, ServiceConfig]:
@@ -262,7 +262,7 @@ async def test_t08_forced_exit_during_generation_recovers_interrupted(tmp_path) 
 
 
 async def test_t09_database_unwritable_reports_and_keeps_data(tmp_path) -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     repo = InMemoryRepository()
     provider = ScriptedProvider(
@@ -309,7 +309,7 @@ async def test_t09_migration_failure_preserves_original_file(tmp_path) -> None:
 
 
 async def test_save_failure_marks_final_message_unsaved(tmp_path) -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     repo = InMemoryRepository()
     provider = ScriptedProvider(

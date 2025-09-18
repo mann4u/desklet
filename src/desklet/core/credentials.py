@@ -16,23 +16,6 @@ class CredentialStore(Protocol):
         ...
 
 
-class InMemoryCredentialStore:
-    """测试与演示用内存凭据存储。"""
-
-    def __init__(self, secrets: dict[str, str] | None = None) -> None:
-        self._secrets = dict(secrets or {})
-
-    def get(self, credential_index: str) -> str | None:
-        return self._secrets.get(credential_index)
-
-    def set(self, credential_index: str, secret: str) -> bool:
-        self._secrets[credential_index] = secret
-        return True
-
-    def delete(self, credential_index: str) -> None:
-        self._secrets.pop(credential_index, None)
-
-
 class EnvCredentialStore:
     """开发期凭据存储：从环境变量读取，永不写入磁盘。"""
 

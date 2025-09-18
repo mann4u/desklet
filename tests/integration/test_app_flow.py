@@ -9,9 +9,9 @@ from PySide6.QtWidgets import QApplication
 
 from desklet import app as app_module
 from desklet.app import DeskletApp
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.models import ServiceConfig
 
+from ..fixtures.fakes import InMemoryCredentialStore
 from ..fixtures.mock_server import MockChunk, MockOpenAIServer, MockTurn
 
 

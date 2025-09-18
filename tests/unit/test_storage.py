@@ -9,7 +9,6 @@ from desklet.core.coordinator import (
     Coordinator,
     StorageWriteError,
 )
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.events import CoreEvent
 from desklet.core.models import FailureKind, MessageStatus, ServiceConfig
 from desklet.core.service_registry import (
@@ -18,9 +17,11 @@ from desklet.core.service_registry import (
     check_connection,
 )
 from desklet.providers.errors import ProviderError
-from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
 from desklet.storage.db import SCHEMA_VERSION, Database, StorageError
 from desklet.storage.repository import SqliteStorage
+
+from ..fixtures.fakes import InMemoryCredentialStore
+from ..fixtures.scripted_provider import ScriptedChunk, ScriptedProvider, ScriptedTurn
 
 
 def _services() -> dict[str, ServiceConfig]:
@@ -284,7 +285,7 @@ async def test_delete_refuses_while_generating_then_succeeds_after_stop(tmp_path
 
 
 def test_write_failure_rolls_back_and_keeps_draft() -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     repo = InMemoryRepository()
     repo.fail_writes = True
@@ -312,7 +313,7 @@ def test_write_failure_rolls_back_and_keeps_draft() -> None:
 
 
 async def test_sending_clears_draft_preview_after_success() -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     coordinator = Coordinator(
         provider=ScriptedProvider(
@@ -334,7 +335,7 @@ async def test_sending_clears_draft_preview_after_success() -> None:
 
 
 def test_service_registry_changes_address_creates_new_config() -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     repo = InMemoryRepository()
     credentials = InMemoryCredentialStore({"ka": "key-a"})
@@ -448,7 +449,7 @@ def test_sqlite_unwritable_reports_error(tmp_path) -> None:
 
 
 async def test_draft_is_protected_while_another_conversation_generates() -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     repo = InMemoryRepository()
     coordinator = Coordinator(
@@ -483,7 +484,7 @@ async def test_draft_is_protected_while_another_conversation_generates() -> None
 
 
 async def test_active_conversation_id_tracks_generation() -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     coordinator = Coordinator(
         provider=ScriptedProvider(
@@ -510,7 +511,7 @@ async def test_active_conversation_id_tracks_generation() -> None:
 
 
 def test_service_registry_rejects_duplicate_id_and_preserves_disabled_state() -> None:
-    from desklet.core.storage import InMemoryRepository
+    from ..fixtures.fakes import InMemoryRepository
 
     repo = InMemoryRepository()
     registry = ServiceRegistry(repo, InMemoryCredentialStore({"ka": "key-a"}))

@@ -14,7 +14,6 @@ from desklet.core.coordinator import (
     NoRetryableMessageError,
     UnknownServiceError,
 )
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.events import AnswerDelta, CoreEvent, RequestFinished, RequestStarted
 from desklet.core.models import (
     FailureKind,
@@ -25,7 +24,9 @@ from desklet.core.models import (
 )
 from desklet.providers.base import StreamEnd, TextDelta
 from desklet.providers.errors import ProviderError
-from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
+
+from ..fixtures.fakes import InMemoryCredentialStore
+from ..fixtures.scripted_provider import ScriptedChunk, ScriptedProvider, ScriptedTurn
 
 
 def make_services() -> dict[str, ServiceConfig]:

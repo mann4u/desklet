@@ -129,10 +129,11 @@ def test_service_settings_dialog_loads_existing_and_new(qapp: QApplication) -> N
 
 def test_set_services_refreshes_combo_preserving_selection(qapp: QApplication) -> None:
     from desklet.backend import BackendWorker
-    from desklet.core.credentials import InMemoryCredentialStore
-    from desklet.providers.mock import ScriptedProvider
     from desklet.ui.controller import AppController
     from desklet.ui.floating_window import FloatingWindow
+
+    from ..fixtures.fakes import InMemoryCredentialStore
+    from ..fixtures.scripted_provider import ScriptedProvider
 
     services = {
         "a": ServiceConfig(
@@ -174,10 +175,11 @@ def test_set_services_refreshes_combo_preserving_selection(qapp: QApplication) -
 
 def test_deleted_service_still_displayed_on_restored_conversation(qapp: QApplication) -> None:
     from desklet.backend import BackendWorker
-    from desklet.core.credentials import InMemoryCredentialStore
-    from desklet.providers.mock import ScriptedProvider
     from desklet.ui.controller import AppController
     from desklet.ui.floating_window import FloatingWindow
+
+    from ..fixtures.fakes import InMemoryCredentialStore
+    from ..fixtures.scripted_provider import ScriptedProvider
 
     services = {
         "a": ServiceConfig(
@@ -211,10 +213,11 @@ def test_deleted_service_still_displayed_on_restored_conversation(qapp: QApplica
 
 def test_escape_hides_and_emits_hidden_signal(qapp: QApplication) -> None:
     from desklet.backend import BackendWorker
-    from desklet.core.credentials import InMemoryCredentialStore
-    from desklet.providers.mock import ScriptedProvider
     from desklet.ui.controller import AppController
     from desklet.ui.floating_window import FloatingWindow
+
+    from ..fixtures.fakes import InMemoryCredentialStore
+    from ..fixtures.scripted_provider import ScriptedProvider
 
     services = {
         "a": ServiceConfig(

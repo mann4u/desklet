@@ -8,11 +8,11 @@ import time
 import pytest
 
 from desklet.core.coordinator import BusyError, Coordinator
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.events import AnswerDelta, CoreEvent
 from desklet.core.models import MessageStatus, ServiceConfig
 from desklet.providers.openai_compat import OpenAICompatProvider
 
+from ..fixtures.fakes import InMemoryCredentialStore
 from ..fixtures.mock_server import MockChunk, MockOpenAIServer, MockTurn
 
 

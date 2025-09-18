@@ -8,12 +8,13 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from desklet.backend import BackendWorker
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.models import FailureKind, ServiceConfig
 from desklet.providers.errors import ProviderError
-from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
 from desklet.ui.controller import AppController
 from desklet.ui.floating_window import FloatingWindow
+
+from ..fixtures.fakes import InMemoryCredentialStore
+from ..fixtures.scripted_provider import ScriptedChunk, ScriptedProvider, ScriptedTurn
 
 
 @pytest.fixture(scope="module")

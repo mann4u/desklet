@@ -6,9 +6,9 @@ import asyncio
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 
-from ..core.models import FailureKind, ServiceConfig
-from .base import ProviderEvent, StreamEnd, TextDelta
-from .errors import ProviderError
+from desklet.core.models import FailureKind, ServiceConfig
+from desklet.providers.base import ProviderEvent, StreamEnd, TextDelta
+from desklet.providers.errors import ProviderError
 
 
 @dataclass

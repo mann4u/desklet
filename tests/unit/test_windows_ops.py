@@ -147,11 +147,12 @@ def test_settings_dialog_shows_hotkey_warning_and_values(qapp: QApplication) -> 
 
 def test_floating_window_shows_hotkey_warning(qapp: QApplication) -> None:
     from desklet.backend import BackendWorker
-    from desklet.core.credentials import InMemoryCredentialStore
     from desklet.core.models import ServiceConfig
-    from desklet.providers.mock import ScriptedProvider
     from desklet.ui.controller import AppController
     from desklet.ui.floating_window import FloatingWindow
+
+    from ..fixtures.fakes import InMemoryCredentialStore
+    from ..fixtures.scripted_provider import ScriptedProvider
 
     services = {
         "deepseek": ServiceConfig(

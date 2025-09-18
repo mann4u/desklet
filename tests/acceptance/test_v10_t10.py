@@ -7,11 +7,12 @@ from pathlib import Path
 import pytest
 
 from desklet.core.coordinator import Coordinator
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.models import MessageStatus, ServiceConfig
-from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
 from desklet.storage.db import SCHEMA_VERSION, Database, StorageError
 from desklet.storage.repository import SqliteStorage
+
+from ..fixtures.fakes import InMemoryCredentialStore
+from ..fixtures.scripted_provider import ScriptedChunk, ScriptedProvider, ScriptedTurn
 
 
 def _service() -> ServiceConfig:

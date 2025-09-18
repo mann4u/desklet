@@ -18,13 +18,13 @@ from desklet.core.coordinator import (
     Coordinator,
     CredentialUnavailableError,
 )
-from desklet.core.credentials import InMemoryCredentialStore
 from desklet.core.events import CoreEvent
 from desklet.core.models import MessageStatus, ServiceConfig
-from desklet.providers.mock import ScriptedChunk, ScriptedProvider, ScriptedTurn
 from desklet.storage.repository import SqliteStorage
 
+from ..fixtures.fakes import InMemoryCredentialStore
 from ..fixtures.inputs import SYNTHETIC_DRAFT_B, SYNTHETIC_EMAIL_A
+from ..fixtures.scripted_provider import ScriptedChunk, ScriptedProvider, ScriptedTurn
 
 
 def _two_services() -> dict[str, ServiceConfig]:
