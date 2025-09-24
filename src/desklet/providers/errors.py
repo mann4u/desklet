@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..core.models import FailureKind
+from ..core.models import RETRYABLE_KINDS, FailureKind
 
 
 class ProviderError(Exception):
@@ -21,20 +21,8 @@ class ProviderError(Exception):
         self.message = message
         self.status_code = status_code
         if retryable is None:
-            retryable = kind in _RETRYABLE
+            retryable = kind in RETRYABLE_KINDS
         self.retryable = retryable
-
-
-_RETRYABLE = frozenset(
-    {
-        FailureKind.RATE_LIMIT,
-        FailureKind.TIMEOUT,
-        FailureKind.CONNECTION,
-        FailureKind.SERVER,
-        FailureKind.STREAM_INCOMPLETE,
-        FailureKind.UNKNOWN,
-    }
-)
 
 
 def classify_openai_error(exc: BaseException) -> ProviderError:

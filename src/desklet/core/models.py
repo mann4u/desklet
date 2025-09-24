@@ -42,16 +42,6 @@ class FailureKind(str, Enum):
     UNKNOWN = "unknown"
 
 
-#: 请求被服务拒绝（而非连接中断），需要用户处理或稍后再试。
-REJECTED_KINDS = frozenset(
-    {
-        FailureKind.AUTH,
-        FailureKind.MODEL_NOT_FOUND,
-        FailureKind.BAD_REQUEST,
-        FailureKind.RATE_LIMIT,
-    }
-)
-
 #: 可手动重试的失败类型。鉴权/模型/参数错误需先改配置。
 RETRYABLE_KINDS = frozenset(
     {

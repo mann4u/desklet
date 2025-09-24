@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..core.events import AnswerDelta, CoreEvent, RequestFinished, RequestStarted
+from .events import AnswerDelta, CoreEvent, RequestFinished, RequestStarted
 
 _FORBIDDEN_KEYS = frozenset(
     {"text", "question", "answer", "content", "clipboard", "api_key", "secret", "key"}
