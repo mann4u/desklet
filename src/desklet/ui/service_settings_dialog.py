@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -55,6 +56,8 @@ class ServiceSettingsDialog(QDialog):
         self._secret_edit = QLineEdit(self)
         self._secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self._secret_edit.setPlaceholderText("密钥（写入凭据管理器，不保存到配置）")
+        self._enabled_check = QCheckBox("启用该服务", self)
+        self._enabled_check.setChecked(True)
         for label, widget in (
             ("服务标识", self._id_edit),
             ("显示名称", self._name_edit),
@@ -64,6 +67,7 @@ class ServiceSettingsDialog(QDialog):
             ("密钥", self._secret_edit),
         ):
             form.addRow(label, widget)
+        form.addRow("", self._enabled_check)
         layout.addLayout(form)
 
         self._status_label = QLabel("", self)
@@ -101,6 +105,7 @@ class ServiceSettingsDialog(QDialog):
             self._base_url_edit.clear()
             self._model_edit.clear()
             self._credential_edit.clear()
+            self._enabled_check.setChecked(True)
         else:
             self._id_edit.setEnabled(False)
             self._id_edit.setText(service.id)
@@ -108,6 +113,7 @@ class ServiceSettingsDialog(QDialog):
             self._base_url_edit.setText(service.base_url)
             self._model_edit.setText(service.model)
             self._credential_edit.setText(service.credential_index)
+            self._enabled_check.setChecked(service.enabled)
         self._secret_edit.clear()
         self._status_label.setText("")
 
@@ -129,5 +135,6 @@ class ServiceSettingsDialog(QDialog):
             "model": self._model_edit.text().strip(),
             "credential_index": self._credential_edit.text().strip(),
             "secret": self._secret_edit.text(),
+            "enabled": self._enabled_check.isChecked(),
         }
         self.save_requested.emit(payload)

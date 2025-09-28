@@ -114,10 +114,12 @@ def test_service_settings_dialog_loads_existing_and_new(qapp: QApplication) -> N
     dialog._model_edit.setText("mb")
     dialog._credential_edit.setText("kb")
     dialog._secret_edit.setText(_fixture_secret())
+    dialog._enabled_check.setChecked(False)
     dialog._on_save()
     assert payloads[-1]["id"] == "b"
     saved = payloads[-1]
     assert saved["secret"] == _fixture_secret()
+    assert saved["enabled"] is False
 
     tested: list[str] = []
     dialog.test_requested.connect(tested.append)

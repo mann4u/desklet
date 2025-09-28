@@ -217,6 +217,7 @@ class DeskletApp:
                     base_url=payload.get("base_url"),
                     model=payload.get("model"),
                     credential_index=payload.get("credential_index"),
+                    enabled=bool(payload.get("enabled", True)),
                 )
             else:
                 updated = self._registry.create(
@@ -225,6 +226,7 @@ class DeskletApp:
                     base_url=str(payload.get("base_url") or ""),
                     model=str(payload.get("model") or ""),
                     credential_index=str(payload.get("credential_index") or ""),
+                    enabled=bool(payload.get("enabled", True)),
                 )
             if secret and not self._registry.set_secret(updated.credential_index, secret):
                 raise ServiceRegistryError(
