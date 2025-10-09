@@ -18,7 +18,9 @@
 | T12 | 通过（自动化） | 删除最后一段对话并重启：空白草稿，无残留，服务配置可用 | `tests/acceptance/test_v03_acceptance.py::test_t12_delete_last_conversation_then_restart_blank_draft` |
 | T13 | 通过（自动化） | 取消删除时继续生成；停止并确认删除后迟到片段不能恢复对话 | `tests/acceptance/test_v03_acceptance.py::test_t13_cancel_delete_keeps_generating_then_stop_and_delete` |
 
-**全量自动化测试**：89 个通过（`pytest -q`），`ruff check` 无告警；版本号 1.0.0。
+**全量自动化测试**：102 个通过（`pytest -q`），`ruff check` 无告警；版本号 1.0.0。
+
+**公开审视与维护补充（2025-08 至 2025-09）**：修复了发送后立即停止的状态残留、上下文混入中断回答、界面草稿串写、重试重复用户消息、生成中对话重开丢状态、后台线程生命周期与界面跨线程访问、服务地址变更后的默认服务同步等问题；新增真实 HTTP 模拟服务的应用级流程测试（`tests/integration/test_app_flow.py`）与打包配置校验测试。
 
 **发布包内容核对（自动化部分）**：`.gitignore` 排除 `.venv/`、`*.db`、`*.log` 与本地缓存；`tests/`、`docs/` 与历史数据库不进入 Windows 打包配置（`packaging/desklet.spec` 只收 `src/desklet/app.py`）。
 

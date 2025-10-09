@@ -1,6 +1,6 @@
 # v0.2 验收记录（Windows 日常操作）
 
-**运行环境**：macOS 15（Darwin 27.4.0，arm64），Python 3.12.15，PySide6 6.12.1，`QT_QPA_PLATFORM=offscreen`。Windows 实机测试机尚未接入，托盘/快捷键/焦点恢复的 Win32 路径为代码级实现，非实机验证。
+**运行环境**：macOS 15（Darwin 27.4.0，arm64），Python 3.12.15，PySide6 6.12.1，`QT_QPA_PLATFORM=offscreen`。尚未在 Windows 实机验证；托盘/快捷键/焦点恢复的 Win32 路径为代码级实现。
 
 | 用例 | 状态 | 观察结果 | 证据 |
 |---|---|---|---|

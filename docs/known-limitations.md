@@ -4,7 +4,7 @@
 - **单任务**：同一时刻只允许一个生成请求；生成中只能编辑草稿，不能发送第二条。
 - **服务范围**：DeepSeek 是默认预设，其他服务走 OpenAI 兼容的 Chat Completions 文本流接口；未验证的服务不列为已测试。
 - **停止语义**：停止指本地停止接收并保留已收文字，不承诺服务端立即停止计费。
-- **Windows 实机验证**：v0.1–v0.4 的自动化测试在 macOS 离屏 Qt 下运行；托盘、全局快捷键、焦点恢复、凭据管理器与打包产物需在 Windows 实机复测（见 `docs/release-checklist.md`）。
+- **Windows 实机验证**：v0.1–v1.0 的自动化测试在 macOS 离屏 Qt 下运行；托盘、全局快捷键、焦点恢复、凭据管理器与打包产物需在 Windows 实机复测（见 `docs/release-checklist.md`）。
 - **打包**：`packaging/desklet.spec` 为 `pyside6-deploy` 配置；正式发布包需在 Windows 上运行 `pyside6-deploy -c packaging/desklet.spec` 生成并压缩。
 - **历史删除范围**：只针对当前本地历史库；已导出的文件、迁移备份及服务商留存不在范围内；从旧备份恢复可能包含后来已删除的记录。
 - **诊断日志**：只记录事件、匿名请求编号、耗时与错误类别，不含问题/回答/剪贴板/密钥；超过 1 MB 轮转一份。

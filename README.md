@@ -25,6 +25,8 @@ python3.12 -m venv .venv
 
 启动（开发期）：`.venv/bin/python -m desklet.app`。非 Windows 平台下快捷键不可用，使用托盘入口；凭据从环境变量 `DESKLET_<凭据索引>` 读取。
 
+Windows 打包：在 Windows 上执行 `pyside6-deploy -c packaging/desklet.spec`（详见 `docs/release-checklist.md`）。
+
 ## 文档
 
 - `docs/first-run-setup.md` — 首次配置与使用
