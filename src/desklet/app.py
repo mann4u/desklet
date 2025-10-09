@@ -97,6 +97,7 @@ class DeskletApp:
         self._tray.wake_requested.connect(self.wake)
         self._tray.restore_requested.connect(self.restore)
         self._tray.settings_requested.connect(self.open_settings)
+        self._tray.service_settings_requested.connect(self.open_service_settings)
         self._tray.quit_requested.connect(self.quit)
         self._history.open_requested.connect(self.open_conversation)
         self._history.delete_requested.connect(self.delete_conversation)

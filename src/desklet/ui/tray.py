@@ -19,6 +19,7 @@ class TrayController(QObject):
     wake_requested = Signal()
     restore_requested = Signal()
     settings_requested = Signal()
+    service_settings_requested = Signal()
     quit_requested = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -29,15 +30,18 @@ class TrayController(QObject):
         self._wake_action = QAction("唤起新草稿", menu)
         self._restore_action = QAction("恢复最近对话", menu)
         self._settings_action = QAction("设置…", menu)
+        self._service_settings_action = QAction("服务设置…", menu)
         self._quit_action = QAction("退出", menu)
         self._wake_action.triggered.connect(self.wake_requested)
         self._restore_action.triggered.connect(self.restore_requested)
         self._settings_action.triggered.connect(self.settings_requested)
+        self._service_settings_action.triggered.connect(self.service_settings_requested)
         self._quit_action.triggered.connect(self.quit_requested)
         for action in (
             self._wake_action,
             self._restore_action,
             self._settings_action,
+            self._service_settings_action,
             self._quit_action,
         ):
             menu.addAction(action)

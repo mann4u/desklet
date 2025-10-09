@@ -102,13 +102,15 @@ def test_tray_actions_emit_signals(qapp: QApplication) -> None:
     tray.wake_requested.connect(lambda: seen.append("wake"))
     tray.restore_requested.connect(lambda: seen.append("restore"))
     tray.settings_requested.connect(lambda: seen.append("settings"))
+    tray.service_settings_requested.connect(lambda: seen.append("service_settings"))
     tray.quit_requested.connect(lambda: seen.append("quit"))
     tray._wake_action.trigger()
     tray._restore_action.trigger()
     tray._settings_action.trigger()
+    tray._service_settings_action.trigger()
     tray._quit_action.trigger()
     qapp.processEvents()
-    assert seen == ["wake", "restore", "settings", "quit"]
+    assert seen == ["wake", "restore", "settings", "service_settings", "quit"]
 
 
 def test_settings_dialog_shows_hotkey_warning_and_values(qapp: QApplication) -> None:
