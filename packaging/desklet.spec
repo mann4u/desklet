@@ -1,7 +1,4 @@
 [app]
-# Desklet Windows 桌面部署配置（pyside6-deploy）。
-# 在仓库根目录执行：pyside6-deploy -c packaging/desklet.spec
-# 产物为 build/windows 下的目录式发行包，压缩后不含 tests/、docs/ 与本地历史。
 title = Desklet
 project_dir = ..
 input_file = src/desklet/app.py
